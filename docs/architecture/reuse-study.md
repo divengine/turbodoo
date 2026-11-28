@@ -402,10 +402,13 @@ Read on 2026-11-28 in Odoo's official documentation. **Level: documented.**
 | D5 | Other controllers declared `@route(type='jsonrpc')` (`type='json'` until 18) are not covered by the deprecation notice. | [External RPC API (20.0)](https://www.odoo.com/documentation/20.0/developer/reference/external_rpc_api.html) |
 | D6 | Each call runs with the access rights of the user who owns the API key, so access rules and record rules apply. | [External JSON-2 API (19.0)](https://www.odoo.com/documentation/19.0/developer/reference/external_api.html) |
 
-**Reported, not in the official developer documentation:** access to the
-external API may depend on the hosting plan. Community answers say that
-Odoo Online needs a Custom plan
+**Access to the external API depends on the hosting plan.** This was first
+recorded here only as a community report
 ([forum](https://www.odoo.com/forum/help-1/does-odoo-have-a-rest-api-366585)).
+*Corrected in #4:* the official 19.0 and 20.0 pages say it too: "Access to
+data via the external API is only available on Custom Odoo pricing plans.
+Access to the external API is not available on One App Free or Standard
+plans." (fact D7 of [targets-and-capabilities.md](targets-and-capabilities.md#21-documented)).
 Turbodoo must therefore treat "the external API is available" as *unknown*
 until it has tried, and must never conclude from the version alone that the
 API can be used.
