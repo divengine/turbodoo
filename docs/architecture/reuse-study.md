@@ -1,16 +1,33 @@
 # Turbodoo architecture spike: what to learn and reuse from Divide
 
-Status: **proposal for review, second revision** (Issue
-[#1](https://github.com/divengine/turbodoo/issues/1), draft PR
-[#7](https://github.com/divengine/turbodoo/pull/7)). Nothing in this document
-is implemented yet.
+Status: **final revision for approval** (Issue
+[#1](https://github.com/divengine/turbodoo/issues/1), PR
+[#7](https://github.com/divengine/turbodoo/pull/7)). The technical direction
+was accepted in the second architecture review. Nothing in this document is
+implemented yet.
 
-The second revision records the decisions of the first architecture review of
-PR #7 (section 11). It changes the capability model (7.3), the handling of
-Unicode (7.6), the credential rules (7.5), the package layout (7.2), the
-licensing steps (6.2), and it splits the prototype into the increments of
-issues #3, #5 and #6 (section 9). Sections 2 to 4 (the research on Divide)
-are unchanged.
+Revision history:
+
+- **Second revision** (after the first review of PR #7):
+  - It recorded the review's decisions (section 11).
+  - It changed the capability model (7.3), the handling of Unicode (7.6),
+    the credential rules (7.5), the package layout (7.2) and the licensing
+    steps (6.2).
+  - It split the prototype into the increments of issues #3, #5 and #6
+    (section 9).
+  - In the research on Divide (sections 2 to 4), only the Unicode lesson of
+    4.1 was corrected, so that it applies to Turbodoo's own glyphs and not
+    to Odoo data. The rest of sections 2 to 4, with their source references,
+    was not changed.
+- **Final revision** (after the second review of PR #7):
+  - It records the seven final decisions (11.2). They concern SPDX headers,
+    copyright and provenance (6.2), the licence declaration and Windows CI
+    in #3 (9.1), the keyring as an optional extra and the order of credential
+    sources (7.5), session-only capability reports (7.3), and the
+    `instance info` command (9.3).
+  - It makes two editorial corrections: this history, and the `httpx` row
+    in section 8.
+  - Sections 2 to 4 are not changed in this revision.
 
 ## 0. How to read this document
 
@@ -49,8 +66,8 @@ in the link text). The full commit hash is in each URL.
    cleanup, never-prompting subprocess execution, the progress box pattern,
    input histories, the list filter, the glyph policy for Turbodoo's own
    decorative characters, and the Alt-key fix. Divide is GPL-3.0-or-later.
-   Turbodoo must first declare `GPL-3.0-or-later` in its own metadata
-   (6.2). Each ported file names its origin and the Divide commit it came
+   Turbodoo first declares `GPL-3.0-or-later` in its own metadata, as part
+   of #3 (6.2). Each ported file names its origin and the Divide commit it came
    from.
 4. **No third package now, and no changes to Divide** (review decision).
    Small fixes may go upstream to textual-vision or Textual, but only when a
@@ -451,7 +468,7 @@ before then.
 | Glyph policy (glyphs.py) | **(b)**, for Turbodoo's own glyphs only | #3 | none | Very low | Port the CP437 set and its test for Turbodoo's own decorative strings. **Do not port `screen_text` for external data.** Odoo data follows 7.6. |
 | i18n with gettext (i18n.py) | **(d)** | #3 | low | Low | Write texts with `_()` from the start. Add catalogues later. |
 | Config (config.py) | **(d)** | #3 (settings), #6 (profiles) | none | Very low | XDG JSON for settings and for connection profiles **without secrets** (7.5). |
-| Credentials | **(d)**, new | #6 | — | Medium | Divide has none of its own (it relies on `gh` and `tea`). Optional OS keyring, environment variables and a prompt that does not echo the key (7.5). |
+| Credentials | **(d)**, new | #6 | — | Medium | Divide has none of its own (it relies on `gh` and `tea`). Environment injection, an explicitly selected keyring (optional extra `turbodoo[keyring]`), otherwise a non-echoing prompt (7.5). |
 | Child processes (run/children.py) | **(b)** | when the first child process appears | none | Very low | Port it into `turbodoo.adapters.process`, not under the TUI. Add Windows Job Objects later, if needed. |
 | Never-prompting subprocess execution (run/git.py#L76-L110) | **(b)** | same | low | Low | Extract the generic part into `turbodoo.adapters.process`: environment, new session, streaming lines, kill on cancel. |
 | Git (run/git.py, ui/git.py) | **(e)** | — | ui/git.py high | High | Divide is the Git workbench. Turbodoo needs only branch and dirty state of an addons repository at first: a few `git` calls. |
@@ -462,7 +479,7 @@ before then.
 | MCP server (mcpserver/) | **(e)** | — | medium (`protocol` imports `tools`) | — | Deferred, with the choice of transport and SDK. When it comes, first assess the official Python MCP SDK before maintaining our own protocol code. Keep Divide's design lesson: tools delegate to the same services. |
 | Packaging (packaging/) | **(e)** | — | none | High | `pip`/`pipx`/`uv tool` first. The PyInstaller recipe is a good model when binaries are needed. |
 | Test setup (conftest.py, fakes) | **(b)** | #3 | none | Very low | Configuration isolation, fake external programs, and a `wait_for` helper. |
-| CI matrix (tests.yml) | **(b)** | #3 | none | Low | Python 3.11 and 3.12. Linux, macOS and Windows where the increment needs them. No PHP. |
+| CI matrix (tests.yml) | **(b)** | #3 | none | Low | Linux, macOS and Windows from #3, with Python 3.11 and 3.12 where supported. Deterministic, bounded tests. No PHP. |
 | Release manifest (VERSION + releases/) | **(b)** | #3 | none | Very low | The same rule and CI check. |
 
 ### 6.1 Shared package: not now (review decision)
@@ -484,30 +501,57 @@ character, and F10 not opening the first menu.
 
 `LICENSE` holds the text of the GPL version 3. By itself, that text does not
 say that Turbodoo's own files may be used under "version 3 **or any later
-version**". Divide's code is offered under GPL-3.0-or-later. Before any
-Divide code is ported (the first time is in #3), Turbodoo must:
+version**". Divide declares `GPL-3.0-or-later` in its `pyproject.toml`
+(verified at `6e85a4e`).
 
-1. declare the licence in its metadata: `license = "GPL-3.0-or-later"` and
+**When (final decision 3).** The project metadata and the SPDX policy are put
+in place as part of implementation issue **#3**, before any code is ported.
+No separate PR is needed first, and this architecture PR stays
+documentation-only. In #3, Turbodoo:
+
+1. declares the licence in its metadata: `license = "GPL-3.0-or-later"` and
    `license-files = ["LICENSE"]` in `pyproject.toml` (PEP 639, as Divide
    does);
-2. say the same in the README;
-3. use SPDX headers in source files: `# SPDX-License-Identifier:
-   GPL-3.0-or-later`.
+2. says the same in the README;
+3. adds the SPDX headers described below.
 
-Every ported file keeps the notice of its origin:
+**SPDX headers (final decision 1).**
+
+- These files carry `SPDX-License-Identifier: GPL-3.0-or-later` in a comment:
+  - every new first-party source file, tests included;
+  - every ported source file.
+- Formats that cannot carry a comment header (for example JSON fixtures,
+  binary files and the `LICENSE` text itself) are not required to have one.
+
+**Copyright and provenance (final decision 2).**
+
+- Existing copyright and licence notices are **kept verbatim**.
+- Divide's files have no named copyright holder. Verified at `6e85a4e`
+  with `git grep`:
+  - the README, `pyproject.toml` and the Python sources have no copyright
+    line and no SPDX header;
+  - the only matches are Babel's placeholder `Copyright (C) 2026
+    ORGANIZATION` in the gettext catalogues.
+- In that case Turbodoo **does not invent a holder** and does not write a
+  line such as "Copyright the Divide authors" as a legal ownership notice. A
+  commit author is not automatically the copyright holder.
+- Instead, each ported file records its provenance next to the licence
+  declaration, as in the header below.
+- If the original file has its own copyright or licence notice, that notice
+  is copied verbatim above the provenance line.
 
 ```python
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Ported from Divide (https://github.com/divengine/divide), src/divide/<path>,
-# commit <full hash>. Copyright the Divide authors. GPL-3.0-or-later.
-# Changes: <what was changed>.
+# Adapted from divengine/divide, src/divide/<path>, <full commit SHA>;
+# changes: <what was changed>.
 ```
 
 Rules:
 
-- Keep any licence notice the original file had.
-- Record every ported file in a `NOTICE` or `docs/third-party.md` list, with
-  its path and commit.
+- Record every ported file in a third-party provenance list
+  (`docs/third-party.md`) with its source path, the full commit SHA and a
+  summary of the changes. This list repeats the header; it does not replace
+  it.
 - Never copy code from textual-vision. It is Apache-2.0 and is used as a
   dependency. Apache-2.0 is compatible with GPLv3 for a combined work.
 
@@ -577,7 +621,7 @@ src/turbodoo/
   adapters/
     fs_addons.py         local addon source                            [#5]
     odoo_json2.py        JSON-2 client (19, 20)                        [#6]
-    credentials.py       env / prompt / optional keyring               [#6]
+    credentials.py       env / selected keyring (extra) / prompt       [#6]
     process.py           ported children + never-prompting runner      [when first needed]
   bootstrap.py           builds adapters; only place that knows concrete classes  [#3]
   config.py              XDG settings and profiles, never secrets      [#3, profiles in #6]
@@ -631,7 +675,7 @@ class Finding:
     evidence: tuple[Evidence, ...]
 
 @dataclass(frozen=True)
-class CapabilityReport:     # what the target offers, per profile, cached for the session
+class CapabilityReport:     # what the target offers; session-scoped, never persisted
     target: TargetIdentity  # URL, database (if any), server version as reported
     findings: Mapping[str, Finding]
 
@@ -645,6 +689,13 @@ class PermissionCheck:      # asked per operation, never cached as a global trut
 
 Rules for services:
 
+- **Session-scoped (final decision 6).**
+  - Capability reports and permission findings live only for the session.
+    They are never stored with a named profile.
+  - They are probed on connection, and probed again when authorization may
+    have changed: after an access-denied or authentication error, a change of
+    key or profile, or a refresh asked for by the user.
+  - The final lifetime and invalidation rules belong to #4.
 - **Fail closed.** `require(report, "metadata.models")` returns the finding
   when the state is `SUPPORTED`. For any other state it returns a `Problem`
   with that state and the evidence. `UNKNOWN` is not treated as `SUPPORTED`.
@@ -703,15 +754,26 @@ A **connection profile** is a named entry in the settings, for example
 reference to where the secret comes from. A profile **never contains the
 secret**.
 
-Where the secret comes from, in order:
+Where the secret comes from (final decision 5). The first source that
+applies is used:
 
-1. **Environment**: `TURBODOO_API_KEY`, or a per-profile variable named in
-   the profile. Use it for CI, containers and ephemeral sessions.
-2. **Interactive prompt that does not echo the key** (`getpass` in the CLI,
-   a password input in the TUI), kept in memory for the session only.
-3. **OS keyring**, optional, only where a secure backend exists. If the
-   `keyring` package or a secure backend is missing, Turbodoo says so and
-   falls back to 1 or 2. It never writes the secret to a file instead.
+1. **Environment injection**: `TURBODOO_API_KEY`, or a per-profile variable
+   named in the profile. This is for CI, containers and ephemeral sessions.
+2. **An explicitly selected keyring.** The profile, or the user, selects the
+   OS keyring for that profile. It is never used implicitly.
+   - The support is the optional extra **`turbodoo[keyring]`**. It is added
+     at the connection-adapter stage (#6) and is not a default dependency.
+   - Only a secure backend is accepted. If the extra is not installed, or
+     the backend is not secure (for example a plaintext or "fail" backend),
+     Turbodoo reports an error for that profile.
+   - There is **no plaintext fallback**.
+3. **Otherwise, an interactive prompt that does not echo the key**
+   (`getpass` in the CLI, a password input in the TUI). The key is kept in
+   memory for the session only.
+   - Turbodoo **never prompts in a non-interactive run**, for example when
+     stdin is not a terminal, in CI or under `--json`. There, a missing
+     secret is an authentication error that names the profile and the
+     sources tried.
 
 Rules:
 
@@ -766,8 +828,8 @@ Test scenarios are in 10.1.
 | Four-state capabilities with evidence, separate from permissions | `enum.Flag` | A flag cannot tell *unknown* from *unsupported* or *denied*, cannot give a reason, and suggests that a capability authorizes every model (7.3). |
 | Preserve Unicode data, make only the display safe | Divide's `screen_text` on all external text | Odoo data is the user's data: changing it on screen or in exports is wrong. The real risks are control sequences and cell widths, and these are handled directly (7.6). |
 | No shadows at first | Port the compositor patch at once | It is the riskiest private API, and it does not change what the tool does. |
-| `httpx` for Odoo calls (Proposal, decided in #6) | `xmlrpc.client` from the standard library | JSON-2 is plain HTTP+JSON, and `httpx` supports timeouts and a mock transport for tests. The legacy RPC for 18 can use the standard library behind the same port. |
-| Environment, prompt, optional keyring | A required keyring, or keys in config.json | Headless and ephemeral machines often have no secure keyring backend. Keys in a plain file give access to production data (review decision). |
+| `httpx` for Odoo calls (Proposal, to be evaluated in #6) | `xmlrpc.client` from the standard library | JSON-2 is plain HTTP+JSON, and `httpx` supports timeouts and a mock transport for tests. The legacy RPC for 18 can use the standard library behind the same port. |
+| Environment, explicitly selected keyring (optional extra), otherwise a non-echoing prompt | A required keyring, or keys in config.json | Headless and ephemeral machines often have no secure keyring backend. Keys in a plain file give access to production data. A keyring without a secure backend must not quietly become a plaintext store (review decisions). |
 | MCP deferred, official SDK assessed first | Port Divide's standard-library MCP implementation | Maintaining a protocol implementation is ongoing work. The SDK is assessed when MCP is in scope (review decision). |
 
 ## 9. Implementation increments (Proposal)
@@ -790,6 +852,8 @@ flowchart LR
 - **Scope:**
   - `pyproject.toml` (Python >= 3.11, `license = "GPL-3.0-or-later"`), with
     VERSION and `releases/`;
+  - the SPDX and provenance policy of 6.2, in place before the first ported
+    file (`docs/third-party.md` included);
   - `turbodoo --help` and `turbodoo --version` with stable exit codes;
   - one trivial pure service, for example `about()` returning the version
     and the platform, used by both the CLI and the TUI;
@@ -799,7 +863,9 @@ flowchart LR
     pattern), with attribution;
   - the glyph test for Turbodoo's own strings;
   - the layer-import test;
-  - CI on Python 3.11 and 3.12, on Linux, macOS and Windows.
+  - CI on Linux, macOS and Windows from this increment, with Python 3.11 and
+    3.12 where supported, and tests that are deterministic and bounded in
+    time.
 - **Not in it:** Odoo, credentials, profiles, addons, shadows, the progress
   box, process adapters, a command registry.
 - **Acceptance:** as in #3. It installs in a clean virtual environment, the
@@ -843,7 +909,9 @@ flowchart LR
   - reading metadata where the user is allowed: models, fields, modules,
     paginated, with bounded answers;
   - the error categories of 5.4;
-  - `turbodoo target info PROFILE [--json]` and one listing command.
+  - `turbodoo instance info PROFILE [--json]` to inspect a running Odoo
+    instance, and one listing command. `OdooTarget` may stay the broader
+    internal abstraction (final decision 7, to be checked against #4).
 - **Not in it:**
   - writing records, SQL, running code on the server, transfers;
   - the legacy RPC (18);
@@ -866,9 +934,9 @@ flowchart LR
 | Core unit | manifest parsing (valid, invalid, non-literal, hostile input that must not run), dependency graph, versions | pytest, synthetic fixtures in `tests/fixtures/addons/` | #5 |
 | Unicode data | see the scenarios below | pytest; Pilot for the display | #5, #6 |
 | Services | each service with fake ports (an in-memory source, a fake client with recorded answers) | pytest | #5, #6 |
-| Capabilities | each of the four states, evidence kept, `UNKNOWN` refused, a model `DENIED` while the capability stays `SUPPORTED` | pytest | #6 |
+| Capabilities | each of the four states, evidence kept, `UNKNOWN` refused, a model `DENIED` while the capability stays `SUPPORTED`, nothing persisted with the profile, a new probe after an access error | pytest | #6 |
 | Adapter errors | authentication, access denied, API unavailable, unsupported, network and unexpected answer, each mapped to its category | `httpx.MockTransport`, synthetic answers | #6 |
-| Secrets | the key never appears in logs, exceptions, `repr` of profiles, `--json` output or recordings; no CLI option takes it | pytest with a sentinel key and a search of the captured output | #6 |
+| Secrets | the key never appears in logs, exceptions, `repr` of profiles, `--json` output or recordings; no CLI option takes it; the order of the sources (environment, selected keyring, prompt) is respected; no prompt in a non-interactive run; an insecure keyring backend is refused | pytest with a sentinel key and a search of the captured output; a fake keyring backend | #6 |
 
 **Unicode scenarios** (values pass through the core, `--json` and the TUI
 display):
@@ -900,21 +968,21 @@ display):
 - Fake external programs instead of mocks of `subprocess`.
 - Few UI tests, and most behaviour tested in the core.
 - `encoding="utf-8"` is always explicit.
-- CI starts with Python 3.11 and 3.12. Linux, macOS and Windows run where
-  the increment needs them, from #3. The matrix is widened only after the
-  dependencies are tested on it.
+- CI runs on Linux, macOS and Windows from #3, with Python 3.11 and 3.12
+  where supported. The matrix is widened only after the dependencies are
+  tested on it.
 
-## 11. Review decisions and remaining questions
+## 11. Review decisions
 
 ### 11.1 Decisions from the first review of PR #7
 
 | Topic | Decision | Where applied |
 |---|---|---|
 | Odoo versions | 19 and 20 first; adapters ready for 18 through the legacy RPC; 17 and older outside the initial scope; nothing advertised without tests | 5.1, 5.3, 9.3 |
-| Python | Minimum 3.11; CI on 3.11 and 3.12, on Linux, macOS and Windows where appropriate | 9.1, 10.3 |
+| Python | Minimum 3.11; CI on 3.11 and 3.12, on Linux, macOS and Windows where appropriate (Windows from #3: 11.2) | 9.1, 10.3 |
 | Shared package | None now; no changes to Divide; upstream fixes only when reproduced with tests; a future decision, not an obligation | 1, 6.1 |
 | MCP | Deferred, including the transport and SDK choice; the official Python SDK is assessed first; tools delegate to services | 6, 8 |
-| Credentials | Environment, a non-echoing prompt, optional keyring where it is secure; named profiles; optional database; no plaintext config, positional secrets, logs or committed keys | 7.5 |
+| Credentials | Environment, a non-echoing prompt, optional keyring where it is secure; named profiles; optional database; no plaintext config, positional secrets, logs or committed keys (precedence and extra: 11.2) | 7.5 |
 | Ported code | Focused modules: `turbodoo.tui.compat` for the terminal, `turbodoo.adapters.process` for processes; no `tui.vision`; GPL attribution with commit | 6, 7.2 |
 | Capabilities | Four states with evidence; target capabilities apart from user permissions; fail closed | 7.3 |
 | Unicode | ASCII/CP437 only for Turbodoo's own glyphs; Odoo data preserved; control sequences and cell widths handled; scenarios tested | 4.1, 7.6, 10.1 |
@@ -922,26 +990,30 @@ display):
 | Odoo facts | Documented behaviour separated from behaviour verified on installations; plan restrictions; `X-Odoo-Database`; clear permission failures | 0, 5 |
 | Licensing | Declare `GPL-3.0-or-later` in metadata and SPDX headers before porting | 6.2 |
 
-### 11.2 Remaining technical questions
+### 11.2 Final decisions from the second review of PR #7
 
-1. **SPDX headers in every file, or only in ported files?** The proposal is
-   every source file, which is the REUSE convention. Please confirm.
-2. **Copyright line in ported files.** Divide's README, `pyproject.toml`
-   and sources have no copyright line and no SPDX headers (verified at
-   `6e85a4e`). Should ported files say "Copyright the Divide authors", or
-   name a holder that the Divide maintainers state?
-3. **Where the licence is first declared.** In #3 (with `pyproject.toml`)
-   or in a small separate PR before it? The README can say it now.
-4. **Windows in CI for #3.** The proposal is Windows from #3, because Divide
-   found its path and encoding problems late. Please confirm, or start with
-   Linux and macOS only.
-5. **The keyring dependency.** As an optional extra (`turbodoo[keyring]`),
-   or installed by default and used only when a secure backend is found?
-6. **The status of capability probes.** Is a `CapabilityReport` kept only for
-   the session, or stored with the profile with its `observed_at`? The
-   proposal is the session only, until #4 decides.
-7. **The name of the first remote command.** `target info` or `instance
-   info`? This should follow the vocabulary of #4 (`OdooTarget`).
+The seven questions left open by the second revision are resolved:
+
+| # | Topic | Decision | Where applied |
+|---|---|---|---|
+| 1 | SPDX | `SPDX-License-Identifier: GPL-3.0-or-later` in every new first-party source file, tests included, and in every ported source file; not required in formats that cannot carry a header | 6.2 |
+| 2 | Copyright attribution | Existing notices kept verbatim. For Divide files without a named holder, no holder is invented and no "Copyright the Divide authors" notice is written. Each file records `Adapted from divengine/divide, <path>, <full commit SHA>; changes: ...` next to the SPDX line, and the file is listed in the third-party provenance list. A commit author is not automatically the copyright holder | 6.2 |
+| 3 | Licence declaration | `GPL-3.0-or-later` metadata and the SPDX policy are added in #3, before any code is ported. No separate PR first. This PR stays documentation-only | 6.2, 9.1 |
+| 4 | CI | Windows from #3, with Linux and macOS, on Python 3.11 and 3.12 where supported. Tests deterministic and bounded | 6, 9.1, 10.3 |
+| 5 | Keyring | Optional extra `turbodoo[keyring]` at the connection-adapter stage, not a default dependency. Secure backends only, with no plaintext fallback. Order: environment, an explicitly selected keyring, otherwise a non-echoing prompt. Never a prompt in a non-interactive run | 6, 7.5, 8, 10.1 |
+| 6 | Capability reports | Session-scoped only, never persisted with a profile. Probed on connection and again when authorization may have changed. The final lifetime and invalidation rules belong to #4 | 7.3, 10.1 |
+| 7 | CLI naming | `turbodoo instance info PROFILE` inspects a running Odoo instance. `OdooTarget` may stay a broader internal abstraction, to be checked for consistency in #4 | 9.3 |
+
+### 11.3 Open items outside this study
+
+None of these block this study. Each one has an owner issue:
+
+- **#4:** the final target, profile and capability contract, including the
+  lifetime and invalidation of capability reports, and whether
+  `OdooTarget` and `instance` fit together.
+- **#6:** the choice of HTTP client (`httpx` is to be evaluated there).
+- **#6:** the first rows of the verified-compatibility table (5.3).
+- **Later:** MCP (transport and SDK), and the legacy RPC adapter for Odoo 18.
 
 ## 12. Sources
 
