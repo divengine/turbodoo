@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The TUI's shell, driven headless through Textual's pilot: start, menus, a window, a dialog, exit."""
+
+from __future__ import annotations
+
+from textual_vision.menus import MenuBox
+from textual_vision.status_line import StatusLine
+
+from helpers import wait_for
+from turbodoo.tui.app import TurbodooApp, WelcomeWindow
+from turbodoo.tui.dialogs import DialogScreen, MessageBox
+
+SIZE = (100, 30)
+
+
+def text_of(app, selector: str) -> str:
+    return str(app.screen.query_one(selector).render())
+
+
+async def test_starts_with_menu_bar_desktop_status_line_and_welcome_window():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows(), what="the Welcome window")
+        assert app.menu_bar is not None and app.desktop is not None
+        assert app.screen.query(StatusLine)
+        [window] = app.windows()
+        assert isinstance(window, WelcomeWindow)
+        assert app.active_window() is window
+        assert "Turbodoo" in text_of(app, "#welcome-text")
+        assert [item.command for item in app.status_line.current_items]  # F1, F10, Alt+X
+
+
+async def test_alt_x_exits():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.press("alt+x")
+        await wait_for(pilot, lambda: app.return_code is not None, what="the app to exit")
+    assert app.return_code == 0
+
+
+async def test_file_exit_from_the_menu():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.press("alt+f")
+        await wait_for(pilot, lambda: app.screen.query(MenuBox), what="the File menu")
+        await pilot.press("x")  # E~x~it
+        await wait_for(pilot, lambda: app.return_code is not None, what="the app to exit")
+    assert app.return_code == 0
+
+
+async def test_f10_then_escape_leaves_the_menu_bar():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.press("f10")
+        await wait_for(pilot, lambda: app.menu_bar.active, what="the menu bar")
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: not app.menu_bar.active, what="the menu bar to close")
+        assert app.return_code is None
+
+
+async def test_about_dialog_opens_with_f1_and_closes_with_enter():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.press("f1")
+        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the About dialog")
+        box = app.screen.dialog
+        assert isinstance(box, MessageBox) and box.title == "About"
+        await pilot.press("enter")  # the default button, OK
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="the dialog to close")
+        assert app.windows()  # the desktop is still there
+
+
+async def test_about_dialog_from_help_menu_and_escape_cancels():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.press("alt+h")
+        await wait_for(pilot, lambda: app.screen.query(MenuBox), what="the Help menu")
+        await pilot.press("a")  # ~A~bout...
+        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the About dialog")
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="the dialog to close")
+
+
+async def test_a_dialog_owns_the_keyboard_alt_x_does_not_quit_under_it():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.press("f1")
+        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen))
+        await pilot.press("alt+x")
+        await pilot.pause(0.1)
+        assert app.return_code is None and isinstance(app.screen, DialogScreen)
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen))
+        await pilot.press("alt+x")
+        await wait_for(pilot, lambda: app.return_code is not None)
+
+
+async def test_close_and_reopen_the_welcome_window():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.press("alt+f3")
+        await wait_for(pilot, lambda: not app.windows(), what="the window to close")
+        assert app.active_window() is None
+        await pilot.press("alt+w")
+        await wait_for(pilot, lambda: app.screen.query(MenuBox), what="the Window menu")
+        await pilot.press("w")  # ~W~elcome
+        await wait_for(pilot, lambda: app.windows(), what="the window again")
+        assert app.active_window() is app.windows()[0]
+
+
+async def test_resize_keeps_the_shell():
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.windows())
+        await pilot.resize_terminal(70, 20)
+        await wait_for(pilot, lambda: app.size.width == 70, what="the new size")
+        assert app.windows() and app.menu_bar is not None
