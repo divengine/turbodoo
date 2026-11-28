@@ -17,19 +17,17 @@ from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Container
 from textual.widgets import Tree
 from textual.widgets.tree import TreeNode
 from textual_vision.constants import OptionFlag
-from textual_vision.frame import Frame
 from textual_vision.group import TVViewMixin
-from textual_vision.window import Window
 
 from turbodoo.core.pysymbols import Symbol, innermost
 from turbodoo.core.pysymbols import outline as python_outline
 from turbodoo.i18n import _
 from turbodoo.tui.editor import EditorWindow
 from turbodoo.tui.explorer import symbol_text
+from turbodoo.tui.windows import _TVWindow
 
 REDO_AFTER = 0.4  # seconds without typing before the outline is redone
 
@@ -51,14 +49,14 @@ class OutlineTree(Tree[Symbol], TVViewMixin):
         Binding("space", "toggle_node", "Fold or unfold", show=False),
     ]
     DEFAULT_CSS = """
-    OutlineTree { background: $window-content-background; color: #AAAAAA; padding: 0; scrollbar-size: 1 1; }
+    OutlineTree { background: $turbodoo-editor-bg; color: $turbodoo-editor-text; padding: 0; scrollbar-size: 1 1; }
     OutlineTree > .tree--guides, OutlineTree > .tree--guides-hover, OutlineTree > .tree--guides-selected {
-        color: #00AAAA;
+        color: $turbodoo-editor-gutter;
     }
     OutlineTree > .tree--cursor, OutlineTree:focus > .tree--cursor {
-        color: #000000; background: #00AAAA; text-style: none;
+        color: $turbodoo-editor-selection; background: $turbodoo-editor-selection-bg; text-style: none;
     }
-    OutlineTree > .tree--highlight, OutlineTree > .tree--highlight-line { background: $window-content-background; }
+    OutlineTree > .tree--highlight, OutlineTree > .tree--highlight-line { background: $turbodoo-editor-bg; }
     """
 
     def __init__(self) -> None:
@@ -67,6 +65,13 @@ class OutlineTree(Tree[Symbol], TVViewMixin):
         self.auto_expand = False  # Enter goes to the symbol; Space and the arrows fold
         self.guide_depth = 2
         self.tv_options = OptionFlag.SELECTABLE
+
+    def on_mount(self) -> None:
+        self.app.theme_changed_signal.subscribe(self, lambda _theme: self.repaint())
+
+    def repaint(self) -> None:
+        self._invalidate()
+        self.refresh()
 
     def render_label(self, node, base_style, style):
         if node.data is None:  # a note: (no symbols)
@@ -109,26 +114,23 @@ class OutlineTree(Tree[Symbol], TVViewMixin):
                 self.action_select_cursor()
 
 
-class OutlineWindow(Window):
+class OutlineWindow(_TVWindow):
     """The symbols of ``source``; Enter goes to the one under the bar."""
 
-    DEFAULT_CSS = """
-    OutlineWindow > .tv-window-content { margin: 1 1 1 1; }
-    """
+    HINT = _("Enter go there · Space fold · Left Right fold, unfold")
 
-    def __init__(self) -> None:
+    def __init__(self, number: int = 0) -> None:
         self.outline_tree = OutlineTree()
         self.source: EditorWindow | None = None
         self.symbols: list[Symbol] = []
         self.text: str | None = None   # the text the tree was made from
         self.error: str | None = None  # the text's syntax error, if it has one
         self.folded: set[tuple[str, ...]] = set()  # the paths folded, kept across edits
-        super().__init__(title=_("Outline"))
+        super().__init__(_("Outline"), number=number)
+        self.tv_options &= ~OptionFlag.TILEABLE  # Window > Tile arranges the editors beside it
 
-    def compose(self) -> ComposeResult:
-        yield Frame(title=self.title, flags=self.window_flags, active=True)
-        with Container(classes="tv-window-content"):
-            yield self.outline_tree
+    def compose_content(self) -> ComposeResult:
+        yield self.outline_tree
 
     @property
     def lines(self) -> list[str]:

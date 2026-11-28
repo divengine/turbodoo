@@ -35,6 +35,11 @@ from turbodoo.core.about import about_lines
 from turbodoo.i18n import _
 from turbodoo.services.about import about
 
+# The TUI's themes and colour depths, named here so that the CLI does not load Textual (turbodoo.tui.themes).
+PALETTES = ["turbo-pascal", "turbo-c", "free-pascal", "modern-dark", "phosphor-white", "phosphor-green",
+            "phosphor-green-black", "phosphor-amber", "phosphor-amber-black"]
+DEPTHS = ["auto", "truecolor", "256", "16"]
+
 EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
@@ -53,6 +58,10 @@ def build_parser() -> argparse.ArgumentParser:
     about_cmd.add_argument("--json", action="store_true", help=_("print the result as JSON"))
     tui_cmd = commands.add_parser("tui", help=_("start the terminal user interface (the default)"))
     tui_cmd.add_argument("path", nargs="?", type=Path, help=_("a folder of Odoo addons (or a file) to open"))
+    tui_cmd.add_argument("--palette", choices=PALETTES,
+                         help=_("colour theme (default: the one chosen in Options > Colors, else turbo-pascal)"))
+    tui_cmd.add_argument("--colors", choices=DEPTHS,
+                         help=_("colour depth (default: what the terminal says it supports)"))
     return parser
 
 
@@ -65,7 +74,7 @@ def run_about(as_json: bool, out: TextIO) -> int:
     return EXIT_OK
 
 
-def run_tui(err: TextIO, path: Path | None = None) -> int:
+def run_tui(err: TextIO, path: Path | None = None, palette: str | None = None, colors: str | None = None) -> int:
     if path is not None and not path.exists():
         err.write(_("turbodoo: {path}: no such file or folder").format(path=path) + "\n")
         return EXIT_USAGE
@@ -74,7 +83,7 @@ def run_tui(err: TextIO, path: Path | None = None) -> int:
         return EXIT_FAILURE
     from turbodoo.tui.app import run  # imported here: Textual is loaded only for the TUI
 
-    return run(path)
+    return run(path, palette=palette, colors=colors)
 
 
 def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: TextIO | None = None) -> int:
@@ -92,7 +101,7 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     try:
         if args.command == "about":
             return run_about(args.json, out)
-        return run_tui(err, getattr(args, "path", None))
+        return run_tui(err, getattr(args, "path", None), getattr(args, "palette", None), getattr(args, "colors", None))
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
 

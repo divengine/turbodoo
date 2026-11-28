@@ -162,11 +162,11 @@ async def test_explorer_member_opens_the_file_at_the_method_then_edit_and_save(a
 
         await pilot.press("end", "enter")  # auto-indent inside the method
         await pilot.press(*"pass")
-        assert window.dirty and window.title.startswith("* ")
+        assert window.dirty and window.frame.indicator.startswith("*")  # Borland: "* 18:13" on the frame
         await pilot.press("f2")
         await wait_for(pilot, lambda: not window.dirty, what="the save")
         assert "    def action_borrow(self, partner, *, days=14):\n        pass\n" in path.read_text(encoding="utf-8")
-        assert not window.title.startswith("* ")
+        assert window.frame.indicator.startswith(" ")
 
 
 async def test_outline_follows_edits_and_enter_goes_to_the_symbol(addon):

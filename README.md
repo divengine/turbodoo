@@ -4,14 +4,17 @@
 operations**, in the spirit of the Borland IDEs: overlapping windows,
 drop-down menus, dialogs, and a status line that always shows the next key.
 
-Turbodoo is at an early stage. Its first feature is an **editor for Odoo
-addons**: open a folder, browse it, unfold a Python file into its models,
-fields and methods, edit with syntax highlighting, and save. More arrives in
-small, reviewed increments: language-server navigation and completion next,
-then debugging. The design is in
+Turbodoo is at an early stage. Its first feature is an **IDE for Odoo
+addons**: open a folder, browse and manage its files, unfold a Python file
+into its models, fields and methods, edit with syntax highlighting, find and
+replace in a file or across the folder, and save. Its desktop (themes,
+dialogs, Explorer, search) is adapted from
+[Divide](https://github.com/divengine/divide). More arrives in small, reviewed
+increments: Git next, then language-server navigation and completion, then
+debugging. The design is in
 [docs/architecture/reuse-study.md](docs/architecture/reuse-study.md).
 
-![The Explorer unfolds a Python file into its Odoo model, fields and methods](docs/images/ide-1-explorer.png)
+![The desktop: Explorer with an Odoo model unfolded, the editor, the Outline and Find in files](docs/images/desktop.png)
 
 ## Install
 
@@ -45,38 +48,61 @@ and the **Outline** of the active Python file at the right.
   into its symbols: `M` a model with its `_name` or `_inherit`, `F` a field
   (`author_id: Many2one → res.partner`), `m` a method with its `@api`
   decorators, `C` a class, `f` a function. Enter on a symbol opens the file at
-  that line. Left folds, or goes up.
+  that line. Typing filters the tree. **Ins** new file, **F7** new folder,
+  **F2** rename, **Del** delete (with confirmation), **Ctrl+X / Ctrl+C /
+  Ctrl+V** cut, copy and paste, **Ctrl+R** refresh, **Alt+F10** or a right
+  click the local menu (also *Move to...*); drag a file onto a folder to move
+  it. Open editors follow a renamed or moved file. Nothing is created, moved
+  or deleted outside the open folder.
 - **Editor**: Python highlighting (XML, JavaScript, CSS and others too),
-  indentation kept on Enter, undo and redo. A `*` in the title marks unsaved
-  changes, next to the cursor's line and column.
+  indentation kept on Enter, undo and redo. The bottom border shows `*` for
+  unsaved changes and the line and column, Borland style.
 - **Outline**: the active file's symbols, redone as you type and following
   the cursor. Enter or a double click goes to the declaration.
+- **Search**: Find and Replace in the file (case, whole words, regular
+  expressions, direction, origin, prompt on replace, change all), and **Find
+  in files** across the folder (git's file list when it is a repository; at
+  most 20,000 files, 2,000 matches and 20 seconds), with a results window
+  where Enter opens the match.
+- **Dialogs**: the file and folder dialogs navigate folders, filter as you
+  type, show the folder and each entry's size and date, and remember what was
+  typed (Down opens an input line's history).
+- **Themes**: Options > Colors previews and chooses among Turbo Pascal,
+  Turbo C, Free Pascal, Modern dark and five Phosphor themes, and the colour
+  depth (automatic, true colour, 256, 16). The choice, the histories and the
+  file marks (Options > File type marks) are kept in
+  `~/.config/turbodoo/preferences.json`. `turbodoo PATH --palette NAME
+  --colors DEPTH` overrides them for one run.
+- **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
+  Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
   and before overwriting a file that another program changed. It refuses to
   open non-UTF-8 or binary files rather than risk rewriting them. Saving
-  replaces the file atomically. Saving a source file never touches an Odoo
-  database.
+  replaces the file atomically. Deleting a file with unsaved changes in a
+  window warns first and keeps the window. Saving a source file never touches
+  an Odoo database.
 
 | Key | Action |
 |---|---|
-| Ctrl+O | File > Open Folder |
-| F3 | File > Open File |
-| F2, Ctrl+S | File > Save (Save As and Save All are in the File menu) |
-| Ctrl+F, Ctrl+L | Search > Find, Search Again |
-| Ctrl+G | Search > Go to Line |
-| Ctrl+Z, Ctrl+Y | undo, redo |
-| F6 | the next window |
-| Ctrl+B, Alt+O | Window > Explorer, Window > Outline |
-| F10 | the menu bar (Left/Right to walk it, Enter or Down to open a menu) |
-| Alt+F, Alt+E, Alt+S, Alt+W, Alt+H | the File, Edit, Search, Window and Help menus, from the menu bar |
+| Ctrl+O, F3 | File > Open Folder, Open File |
+| F2, Ctrl+S | File > Save (in the Explorer, F2 renames) |
+| Ctrl+F, Ctrl+R, Ctrl+L | Search > Find, Replace, Search again (in the Explorer, Ctrl+R refreshes) |
+| Shift+F2 | Search > Find in files (also Ctrl+Shift+F) |
+| Ctrl+G | Search > Go to line |
+| Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | undo, redo, cut, copy, paste, select all |
+| Ctrl+B, Alt+L | Window > Explorer, Window > Outline |
+| F5, F6, Shift+F6, Alt+1..9 | zoom, next and previous window, the window of that number |
+| F10, Alt+letter | the menu bar, the menu of that letter |
 | F1 | Help > About |
-| Alt+F3 | close the active window |
+| Alt+F3, Ctrl+W | close the active window |
 | Alt+X | exit |
 | Esc / Enter / Tab | in a dialog: cancel / the default button / the next control |
 
-![Editing a model: the field added, the file saved](docs/images/ide-3-saved.png)
+![Options > Colors: each theme is previewed as it is chosen](docs/images/colors.png)
 
-![Enter in the Outline goes to the method](docs/images/ide-4-outline.png)
+![The file dialog: folders, filter, history, the folder and the entry's details](docs/images/file-dialog.png)
+
+![The Explorer's local menu](docs/images/explorer-menu.png)
 
 Exit codes are stable:
 
