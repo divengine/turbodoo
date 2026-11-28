@@ -62,10 +62,10 @@ def addon(tmp_path):
     root = tmp_path.resolve() / "addons"  # as Turbodoo shows it (macOS: /private/var; Windows: long names)
     module = root / "library"
     (module / "models").mkdir(parents=True)
-    (module / "__manifest__.py").write_text("{'name': 'Library', 'depends': ['base']}\n")
-    (module / "__init__.py").write_text("from . import models\n")
-    (module / "models" / "__init__.py").write_text("from . import library_book\n")
-    (module / "models" / "library_book.py").write_text(MODEL)
+    (module / "__manifest__.py").write_text("{'name': 'Library', 'depends': ['base']}\n", encoding="utf-8")
+    (module / "__init__.py").write_text("from . import models\n", encoding="utf-8")
+    (module / "models" / "__init__.py").write_text("from . import library_book\n", encoding="utf-8")
+    (module / "models" / "library_book.py").write_text(MODEL, encoding="utf-8")
     return root
 
 
@@ -100,11 +100,11 @@ def test_files_round_trip_without_changing_a_byte(tmp_path):
     if sys.platform != "win32":
         assert stat.S_IMODE(path.stat().st_mode) == 0o640
     assert [p.name for p in tmp_path.iterdir()] == ["crlf.py"]  # no temporary file left
-    path.write_text("changed elsewhere\n")
+    path.write_text("changed elsewhere\n", encoding="utf-8")
     os.utime(path, ns=(saved.stamp.mtime_ns + 10**9, saved.stamp.mtime_ns + 10**9))
     with pytest.raises(ChangedOnDisk):
         write_source(path, "mine\n", expected=saved.stamp)
-    assert path.read_text() == "changed elsewhere\n"
+    assert path.read_text(encoding="utf-8") == "changed elsewhere\n"
 
 
 def test_non_utf8_and_binary_files_are_refused(tmp_path):
@@ -165,7 +165,7 @@ async def test_explorer_member_opens_the_file_at_the_method_then_edit_and_save(a
         assert window.dirty and window.title.startswith("* ")
         await pilot.press("f2")
         await wait_for(pilot, lambda: not window.dirty, what="the save")
-        assert "    def action_borrow(self, partner, *, days=14):\n        pass\n" in path.read_text()
+        assert "    def action_borrow(self, partner, *, days=14):\n        pass\n" in path.read_text(encoding="utf-8")
         assert not window.title.startswith("* ")
 
 
@@ -206,7 +206,7 @@ async def test_closing_with_unsaved_changes_asks_and_cancel_keeps_the_text(addon
         await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the question on exit")
         await pilot.press("n")  # No: discard
         await wait_for(pilot, lambda: app.return_code is not None, what="the exit")
-    assert path.read_text() == MODEL  # nothing written
+    assert path.read_text(encoding="utf-8") == MODEL  # nothing written
 
 
 async def test_find_selects_the_next_match(addon):
