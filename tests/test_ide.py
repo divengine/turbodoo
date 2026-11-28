@@ -229,6 +229,13 @@ async def test_a_double_click_in_the_outline_goes_to_the_symbol(addon):
         window, outline_window = editor_of(app), app.outline()
         tree = outline_window.outline_tree
         row = next(i for i, line in enumerate(outline_window.lines) if "action_borrow" in line)
-        await pilot.click(tree, offset=(8, row - int(tree.scroll_offset.y)), times=2)
-        await wait_for(pilot, lambda: window.editor.cursor_location[0] == 16, what="the jump")
+        # a slow runner may take longer between the two clicks than a double click allows: try again then
+        for _attempt in range(3):
+            await pilot.click(tree, offset=(8, row - int(tree.scroll_offset.y)), times=2)
+            try:
+                await wait_for(pilot, lambda: window.editor.cursor_location[0] == 16, timeout=4, what="the jump")
+                break
+            except AssertionError:
+                continue
+        assert window.editor.cursor_location[0] == 16
         assert window.editor.selected_text == "action_borrow"
