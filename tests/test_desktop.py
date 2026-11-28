@@ -28,7 +28,7 @@ def addon(tmp_path: Path) -> Path:
     root = tmp_path.resolve() / "addons"
     (root / "library" / "models").mkdir(parents=True)
     (root / "library" / "__manifest__.py").write_text("{'name': 'Library'}\n", encoding="utf-8")
-    (root / "library" / "models" / "loan.py").write_text(MODEL, encoding="utf-8")
+    (root / "library" / "models" / "loan.py").write_bytes(MODEL.encode())  # "\n" on every platform
     return root
 
 
@@ -115,6 +115,8 @@ async def test_replace_all_without_prompt_is_one_undo(addon):
 
 async def test_find_in_files_lists_matches_and_goes_to_one(addon):
     (addon / "library" / "models" / "other.py").write_text('STATE = "borrowed"\n', encoding="utf-8")
+    loan = addon / "library" / "models" / "loan.py"
+    loan.write_bytes(MODEL.replace("\n", "\r\n").encode())  # a file with CRLF newlines
     app = TurbodooApp(addon)
     async with app.run_test(size=SIZE) as pilot:
         await wait_for(pilot, lambda: app.explorer() is not None, what="the desktop")

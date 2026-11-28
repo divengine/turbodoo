@@ -487,7 +487,23 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
     async def _goto_location(self, path: Path, start: int, end: int | None) -> None:
         window = await self.open_file(path)
         if window is not None:
-            self.select_in(window, start, end)
+            self.select_in_lf(window, start, end)
+
+    def select_in_lf(self, window: EditorWindow, start: int, end: int | None = None) -> None:
+        """``select_in`` for offsets counted in the text with ``\n`` newlines (Find in files reads files so):
+        a file with ``\r\n`` newlines counts one more character per line in the editor."""
+        text = window.editor.text.replace("\r\n", "\n").replace("\r", "\n")
+
+        def location(offset: int) -> tuple[int, int]:
+            offset = max(0, min(offset, len(text)))
+            row = text.count("\n", 0, offset)
+            return row, offset - (text.rfind("\n", 0, offset) + 1)
+
+        self.raise_window(window)
+        editor = window.editor
+        editor.selection = Selection(location(start), location(end if end is not None else start))
+        editor.call_after_refresh(editor.reveal_cursor)
+        editor.focus()
 
     def select_in(self, window: EditorWindow, start: int, end: int | None = None) -> None:
         """Raise ``window`` and select [start, end) in it (offsets into its text)."""
