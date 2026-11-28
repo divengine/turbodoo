@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "workspace": {"name": "acme-dev"},
+  "preferences": {"default_instance": "dev"},
+  "sources": {
+    "custom": {"path": "addons"}
+  },
+  "instances": {
+    "dev": {
+      "label": "Odoo 19 in docker compose",
+      "database": "acme_dev",
+      "sources": ["custom"],
+      "routes": [
+        {
+          "name": "api",
+          "kind": "json2",
+          "url": "http://localhost:8069",
+          "credential": {"provider": "os_store", "account": "admin"}
+        },
+        {
+          "name": "shell",
+          "kind": "docker_exec",
+          "compose_file": "docker-compose.yml",
+          "service": "odoo",
+          "config": "/etc/odoo/odoo.conf"
+        }
+      ]
+    }
+  }
+}

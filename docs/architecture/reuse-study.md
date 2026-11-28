@@ -751,6 +751,13 @@ AddonsWindow(result).show()
 
 ### 7.5 Credentials and connection profiles (review decision)
 
+> **Revised by [targets-and-capabilities.md](targets-and-capabilities.md),
+> sections 4 and 5** (review of PR #9). Profiles became *instances* with one
+> or more *routes*. Each route chooses one credential provider (session, OS
+> store, a future vault, an explicitly named environment variable, or the
+> system tool), with no fallback chain and no global `TURBODOO_API_KEY`. The
+> rules below on what never holds a secret still apply.
+
 A **connection profile** is a named entry in the settings, for example
 `[profiles.staging]`. It holds the URL, an optional database name (sent as
 `X-Odoo-Database` only when set), the protocol, if one is forced, and a

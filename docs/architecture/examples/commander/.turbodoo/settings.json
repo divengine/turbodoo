@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "workspace": {"name": "acme-upgrade"},
+  "sources": {
+    "custom": {"path": "addons"}
+  },
+  "instances": {
+    "staging": {
+      "label": "Odoo 20 staging",
+      "database": "acme_staging",
+      "sources": ["custom"],
+      "routes": [
+        {
+          "name": "api",
+          "kind": "json2",
+          "url": "https://staging.example.com",
+          "credential": {"provider": "session", "account": "integration"}
+        },
+        {
+          "name": "ssh",
+          "kind": "ssh",
+          "host": "staging.example.com",
+          "user": "odoo",
+          "odoo_bin": "/opt/odoo/odoo-bin",
+          "config": "/etc/odoo/odoo.conf"
+        }
+      ]
+    }
+  }
+}

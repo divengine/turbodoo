@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Structured failures: what went wrong, in a form every interface shows the same way.
 
-A ``Problem`` never carries a secret: it names a profile, a target, a
-capability or a model, never a key (docs/architecture/targets-and-capabilities.md, 8.2 and 11).
+A ``Problem`` never carries a secret: it names an instance, a route, a source,
+a capability or a model, never a credential (docs/architecture/targets-and-capabilities.md, 9.3 and 13).
 """
 
 from __future__ import annotations
@@ -17,15 +17,18 @@ T = TypeVar("T")
 class ErrorCode(enum.Enum):
     """Why an operation did not give a result. The value is stable: it appears in ``--json`` output."""
 
-    INVALID_PROFILE = "invalid_profile"                # the profile itself is wrong; nothing was sent
-    CREDENTIAL_UNAVAILABLE = "credential_unavailable"  # no source gave a key (and no prompt was allowed)
-    AUTHENTICATION = "authentication"                  # the target refused the key
-    ACCESS_DENIED = "access_denied"                    # the key is valid; this user may not do this
+    INVALID_SETTINGS = "invalid_settings"              # a settings file, instance or route is wrong; nothing ran
+    CREDENTIAL_UNAVAILABLE = "credential_unavailable"  # the route's credential provider gave nothing
+    AUTHENTICATION = "authentication"                  # the route refused the credential
+    ACCESS_DENIED = "access_denied"                    # authenticated; this identity may not do this
     API_UNAVAILABLE = "api_unavailable"                # no usable API: absent, blocked by plan or proxy
-    UNSUPPORTED = "unsupported"                        # this target, version or protocol cannot do it
+    UNSUPPORTED = "unsupported"                        # this resource, route or version cannot do it
     CAPABILITY_UNKNOWN = "capability_unknown"          # not established yet: refused, never assumed
+    NO_ROUTE = "no_route"                              # no configured route of the instance can run it
+    NOT_TRUSTED = "not_trusted"                        # the route runs a program; the workspace is not trusted
+    IDENTITY_MISMATCH = "identity_mismatch"            # two routes of one instance disagree on what it is
     READ_ONLY = "read_only"                            # a mutating operation; none is allowed yet
-    NETWORK = "network"                                # no answer, TLS failure, timeout
+    NETWORK = "network"                                # no answer, TLS failure, timeout, program not started
     UNEXPECTED_RESPONSE = "unexpected_response"        # an answer Turbodoo cannot interpret
 
 
@@ -33,7 +36,10 @@ class ErrorCode(enum.Enum):
 class Problem:
     code: ErrorCode
     message: str
-    profile: str | None = None
+    instance: str | None = None   # the logical instance
+    route: str | None = None      # the access route of that instance
+    source: str | None = None     # a source root of the workspace
+    setting: str | None = None    # where in the settings, for example "instances.staging.routes[0].url"
     capability: str | None = None
     model: str | None = None
     method: str | None = None     # the Odoo method, with model
@@ -42,7 +48,7 @@ class Problem:
 
     def to_dict(self) -> dict[str, object]:
         data: dict[str, object] = {"code": self.code.value, "message": self.message}
-        for key in ("profile", "capability", "model", "method", "operation"):
+        for key in ("instance", "route", "source", "setting", "capability", "model", "method", "operation"):
             value = getattr(self, key)
             if value is not None:
                 data[key] = value

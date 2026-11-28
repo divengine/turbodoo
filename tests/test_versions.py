@@ -35,7 +35,8 @@ def test_answers_without_a_version(answer):
 
 
 @pytest.mark.parametrize("major, level", [(20, SupportLevel.INITIAL_TARGET), (19, SupportLevel.INITIAL_TARGET),
-                                          (18, SupportLevel.PLANNED), (17, SupportLevel.OUT_OF_SCOPE),
-                                          (16, SupportLevel.OUT_OF_SCOPE), (21, SupportLevel.UNKNOWN)])
+                                          (18, SupportLevel.PLANNED), (17, SupportLevel.UNTESTED),
+                                          (16, SupportLevel.UNTESTED), (21, SupportLevel.UNTESTED)])
 def test_support_levels(major, level):
+    """Information for the interface, not a gate: tests/test_sessions.py shows 17 and 21 are not refused."""
     assert support_level(OdooVersion(major, 0)) is level

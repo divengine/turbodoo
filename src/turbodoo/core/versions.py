@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Odoo server versions and what Turbodoo says about each one.
 
-The *support level* is a policy of Turbodoo (docs/architecture/reuse-study.md,
-5.1); it is not a claim that a version works. What has been verified on an
-installation is recorded per exact version elsewhere (5.3), never derived here.
+The *support level* says where a version stands in Turbodoo's plan of work
+(docs/architecture/targets-and-capabilities.md, 6). It is information, never
+a gate: whether an operation may run is decided by the capabilities of the
+route it runs on, and whether a version was verified on an installation is
+recorded per route kind and exact series (``turbodoo.core.sessions.VERIFIED``).
 """
 
 from __future__ import annotations
@@ -17,10 +19,9 @@ from turbodoo.core.problems import ErrorCode, Outcome, Problem
 
 
 class SupportLevel(enum.Enum):
-    INITIAL_TARGET = "initial_target"  # 19, 20: implemented and tested first
-    PLANNED = "planned"                # 18: designed for (legacy RPC adapter), not available
-    OUT_OF_SCOPE = "out_of_scope"      # 17 and older
-    UNKNOWN = "unknown"                # newer than Turbodoo knows: never assumed to work
+    INITIAL_TARGET = "initial_target"  # 19, 20: the first API targets, to be tested first
+    PLANNED = "planned"                # 18: the legacy RPC adapter is planned, not available
+    UNTESTED = "untested"              # any other version: nothing is promised, nothing is refused for it
 
 
 INITIAL_TARGETS = frozenset({19, 20})
@@ -50,9 +51,7 @@ def support_level(version: OdooVersion) -> SupportLevel:
         return SupportLevel.INITIAL_TARGET
     if version.major in PLANNED:
         return SupportLevel.PLANNED
-    if version.major < min(PLANNED):
-        return SupportLevel.OUT_OF_SCOPE
-    return SupportLevel.UNKNOWN
+    return SupportLevel.UNTESTED
 
 
 _SERIES = re.compile(r"(?:saas~)?(\d+)\.(\d+)")
