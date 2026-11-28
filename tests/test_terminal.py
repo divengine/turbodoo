@@ -60,3 +60,30 @@ def test_starts_in_a_terminal_and_alt_x_exits():
             process.kill()
             process.wait(timeout=10)
         os.close(leader)
+
+
+def test_opens_a_folder_of_addons_given_on_the_command_line(tmp_path):
+    import pty
+
+    module = tmp_path / "addons" / "my_module"
+    module.mkdir(parents=True)
+    (module / "__manifest__.py").write_text("{'name': 'My module'}\n")
+    leader, follower = pty.openpty()
+    env = {**os.environ, "TERM": "xterm-256color", "COLUMNS": "120", "LINES": "30"}
+    process = subprocess.Popen([sys.executable, "-m", "turbodoo", str(tmp_path / "addons")], stdin=follower,
+                               stdout=follower, stderr=follower, env=env, close_fds=True)
+    os.close(follower)
+    seen = bytearray()
+    try:
+        assert read_until(leader, b"my_module", seen, DEADLINE), seen[-2000:]
+        assert b"Outline" in seen  # the Explorer is titled with the folder: addons
+        os.write(leader, b"\x1bx")
+        end = time.monotonic() + DEADLINE
+        while process.poll() is None and time.monotonic() < end:
+            read_until(leader, b"\x00never\x00", seen, 0.2)
+        assert process.returncode == 0, seen[-2000:]
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        os.close(leader)

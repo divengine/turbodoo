@@ -22,7 +22,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 # textual-vision is pre-1.0 with a single release: pinned exactly (docs/architecture/reuse-study.md, 3.1).
-dependencies = ["textual>=8.2,<9", "textual-vision==0.0.1"]
+dependencies = ["textual[syntax]>=8.2,<9", "textual-vision==0.0.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3"]
