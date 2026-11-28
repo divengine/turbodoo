@@ -62,8 +62,20 @@ def test_tui_without_a_terminal_fails_cleanly(monkeypatch):
 
 def test_no_command_means_the_tui(monkeypatch):
     called = []
-    monkeypatch.setattr(cli, "run_tui", lambda err: called.append(True) or cli.EXIT_OK)
-    assert run()[0] == cli.EXIT_OK and called
+    monkeypatch.setattr(cli, "run_tui", lambda err, path=None: called.append(path) or cli.EXIT_OK)
+    assert run()[0] == cli.EXIT_OK and called == [None]
+
+
+def test_a_path_opens_the_tui_on_it(monkeypatch, tmp_path):
+    called = []
+    monkeypatch.setattr(cli, "run_tui", lambda err, path=None: called.append(path) or cli.EXIT_OK)
+    assert run(str(tmp_path))[0] == cli.EXIT_OK and run("tui", str(tmp_path))[0] == cli.EXIT_OK
+    assert called == [tmp_path, tmp_path]
+
+
+def test_a_missing_path_is_a_usage_error(tmp_path):
+    code, _out, err = run("tui", str(tmp_path / "nope"))
+    assert code == cli.EXIT_USAGE and "no such file or folder" in err
 
 
 def test_ctrl_c_is_exit_130(monkeypatch):
