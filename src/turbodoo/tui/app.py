@@ -83,6 +83,18 @@ from turbodoo.tui.editor import EditorWindow
 from turbodoo.tui.explorer import TREE_HINT, ExplorerWindow
 from turbodoo.tui.explorer_ops import ExplorerMixin
 from turbodoo.tui.findfiles import FindInFilesMixin, FindResultsWindow
+from turbodoo.tui.git import (
+    CM_GIT_CHANGES,
+    CM_GIT_COMMIT,
+    CM_GIT_DIFF_FILE,
+    CM_GIT_FILE_HISTORY,
+    CM_GIT_HISTORY,
+    GIT_COMMANDS,
+    DiffWindow,
+    GitLogWindow,
+    GitMixin,
+    _GitWindow,
+)
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.shadow import ShadowScreen
 from turbodoo.tui.shell import DropMenuBar, HintStatusLine
@@ -137,7 +149,7 @@ class WelcomeWindow(Window):
                          id="welcome-keys", markup=False)
 
 
-class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
+class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -244,6 +256,13 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
                     MenuItem(_("Fin~d~ in files..."), CM_FIND_IN_FILES, "Shift+F2"),
                     Separator(),
                     MenuItem(_("~G~o to line number..."), CM_GOTO_LINE, "Ctrl+G")),
+            SubMenu(_("~G~it"),
+                    MenuItem(_("~C~hanges"), CM_GIT_CHANGES),
+                    MenuItem(_("C~o~mmit..."), CM_GIT_COMMIT),
+                    MenuItem(_("~H~istory"), CM_GIT_HISTORY),
+                    Separator(),
+                    MenuItem(_("~D~iff of the file"), CM_GIT_DIFF_FILE),
+                    MenuItem(_("File h~i~story"), CM_GIT_FILE_HISTORY)),
             SubMenu(_("~W~indow"),
                     MenuItem(_("~E~xplorer"), CM_EXPLORER, "Ctrl+B"),
                     MenuItem(_("~O~utline"), CM_OUTLINE, "Alt+L"),
@@ -310,11 +329,14 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
             status.set_hint(OutlineWindow.HINT)
         elif isinstance(active, FindResultsWindow):
             status.set_hint(FindResultsWindow.HINT)
+        elif isinstance(active, (_GitWindow, DiffWindow)):
+            status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
             status.set_hint(WelcomeWindow.HINT)
         elif isinstance(active, EditorWindow):
             language = active.editor.language or _("text")
-            status.set_hint(f"{language} · {shown_path(active.path)}")
+            branch = f" · git {self.git_state.branch or '?'}" if self.git_state is not None else ""
+            status.set_hint(f"{language} · {shown_path(active.path)}{branch}")
         else:
             status.set_hint(shown_path(self.folder) if self.folder is not None else _("No folder open: Ctrl+O"))
 
@@ -403,7 +425,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
         explorer = EXPLORER_WIDTH if self.explorer() is not None and width >= 70 else 0
         outline = OUTLINE_WIDTH if self.outline() is not None and width - explorer >= 70 else 0
         middle = max(20, width - explorer - outline)
-        results = RESULTS_HEIGHT if self.find_results_window() is not None and height >= 20 else 0
+        bottom = self.find_results_window() is not None or self.git_log() is not None
+        results = RESULTS_HEIGHT if bottom and height >= 20 else 0
         return {"explorer": Region(0, 0, explorer or EXPLORER_WIDTH, height),
                 "editor": Region(explorer, 0, middle, height - results),
                 "results": Region(explorer, height - (results or RESULTS_HEIGHT), middle, results or RESULTS_HEIGHT),
@@ -426,9 +449,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
                 self._place(window, regions["explorer"])
             elif isinstance(window, OutlineWindow):
                 self._place(window, regions["outline"])
-            elif isinstance(window, LocationsWindow):
+            elif isinstance(window, (LocationsWindow, GitLogWindow)):
                 self._place(window, regions["results"])
-            elif isinstance(window, EditorWindow) and self.editor_layout == "stack":
+            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow)) and self.editor_layout == "stack":
                 self._place(window, regions["editor"])
         if self.editor_layout == "tile":
             self.desktop.tile(regions["editor"])
@@ -470,7 +493,14 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
             self.raise_window(window)
         return window
 
-    def open_results_window(self, window: LocationsWindow) -> LocationsWindow:
+    def insert_in_editor_area(self, window: Window) -> Window:
+        """A window where the editors are (Git's windows, a diff)."""
+        self.insert_window(window)
+        self.layout_windows()
+        self.raise_window(window)
+        return window
+
+    def open_results_window(self, window: Window) -> Window:
         """Find in files' results along the bottom of the editors' place."""
         from textual_vision.constants import OptionFlag
 
@@ -521,7 +551,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
 
     # ------------------------------------------------------------ the editor's events
     def editor_changed(self, window: EditorWindow) -> None:
-        """Typing: the Outline and the Explorer's symbols are redone once the keys stop."""
+        """Typing: the Outline, the Explorer's symbols and Git's gutter marks are redone once the keys stop."""
+        self.git_editor_changed(window.editor)
         self._stop_outline_timer()
         self._outline_timer = self.set_timer(REDO_AFTER, lambda: self._redo_symbols(window))
 
@@ -589,13 +620,15 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
                 if not await self.close_editor(window):
                     return False
             for window in self.windows():
-                if isinstance(window, (ExplorerWindow, WelcomeWindow, LocationsWindow)):
+                if isinstance(window, (ExplorerWindow, WelcomeWindow, LocationsWindow, _GitWindow, DiffWindow,
+                                       GitLogWindow)):
                     window.close()
             self.folder = folder
             self.sub_title = shown_path(folder)
             self.insert_window(ExplorerWindow(folder, icons=self.icons, number=self.free_number()))
             self.show_outline(focus=False)
             self.call_after_refresh(self.layout_windows)
+            self.start_git_watch()
         if first is not None:
             await self.open_file(first)
         else:
@@ -614,6 +647,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
             window = EditorWindow(source, root=self.folder, number=self.free_number())
             self.insert_window(window)
             self.layout_windows()
+            self.refresh_git_state()  # its gutter marks
             outline = self.outline()
             if outline is not None:
                 outline.load(window)
@@ -645,6 +679,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
                 await explorer.explorer_tree.reveal(target)
         self.notify(_("Saved {name}").format(name=window.display_name), timeout=2)
         self.update_status()
+        self.refresh_git_state()  # the Explorer's marks, the border, the gutter (in the background)
+        for view in self.git_windows():
+            view.reload()
         return True
 
     async def save_as(self, window: EditorWindow) -> bool:
@@ -892,6 +929,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, Application):
                 self.call_after_refresh(results.list.focus)
         elif command == CM_FIND_IN_FILES:
             await self.find_in_files()
+        elif command in GIT_COMMANDS:
+            await self.git_command(command)
         elif command == Command.NEXT:
             self._cycle(forward=True)
         elif command == Command.PREV:

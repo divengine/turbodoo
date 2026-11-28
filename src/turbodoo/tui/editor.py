@@ -2,10 +2,11 @@
 # Adapted from divengine/divide, src/divide/editor/div_editor.py (DivEditor._render_line,
 # DivEditor.reveal_cursor), src/divide/editor/theme.py (editor_theme) and src/divide/ui/windows.py
 # (EditorWindow: saved text, dirty state, the close command through the app),
-# ecad7e0b70df57a09eba89454430cb8191ffa5a5;
+# ecad7e0b70df57a09eba89454430cb8191ffa5a5; Git's gutter marks from src/divide/ui/windows.py (EditorView.set_change_marks,
+# EditorView.render_line, MARGIN_MARKS) at the same commit;
 # changes: Textual's own tree-sitter grammars instead of Divide's lexers; the editor colours of every palette
 # (editor_theme, all_themes) keyed by Textual's capture names; no diagnostics, completion, debugger or git marks;
-# the on-disk stamp of turbodoo.services.files; Enter keeps the indentation.
+# the on-disk stamp of turbodoo.services.files; Enter keeps the indentation; no debugger bars in the gutter.
 """The editor: a Textual ``TextArea`` with Python (and other) highlighting, in a Turbo Vision window.
 
 ``EditorWindow`` owns one file: the text it was read with (``saved_text``),
@@ -18,7 +19,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from rich.segment import Segment
 from textual import events
+from textual.strip import Strip
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.geometry import Region, Spacing
@@ -35,6 +38,7 @@ from turbodoo.tui.windows import IndicatorFrame, _TVWindow
 LANGUAGES = {".py": "python", ".xml": "xml", ".js": "javascript", ".css": "css", ".scss": "css", ".json": "json",
              ".md": "markdown", ".yml": "yaml", ".yaml": "yaml", ".toml": "toml", ".sql": "sql", ".sh": "bash",
              ".html": "html", ".rst": None, ".csv": None, ".po": None, ".pot": None, ".txt": None}
+MARGIN_MARKS = {"add": "+", "del": "-", "mod": "~"}  # a line Git sees changed, on a monochrome theme
 SELECTION = "turbodoo.selection"  # the selection, drawn over the syntax colours (CodeEditor._render_line)
 
 EDITOR = "editor"
@@ -89,6 +93,7 @@ class CodeEditor(TextArea, TVViewMixin):
         for theme in all_themes():
             self.register_theme(theme)
         self.apply_palette()
+        self.change_rows: dict[int, str] = {}  # git: the rows changed since the last commit (add, mod, del)
 
     def on_mount(self) -> None:
         self.app.theme_changed_signal.subscribe(self, lambda _theme: self.apply_palette())
@@ -146,6 +151,37 @@ class CodeEditor(TextArea, TVViewMixin):
             return super()._render_line(y)
         finally:
             spans.pop()
+
+    def set_change_marks(self, rows: dict[int, str]) -> None:
+        """git's marks in the gutter: the line number on green (added), brown (changed) or
+        red (lines removed just above)."""
+        if rows != self.change_rows:
+            self.change_rows = rows
+            self.refresh()
+
+    def render_line(self, y: int) -> Strip:
+        strip = super().render_line(y)
+        if not self.change_rows:
+            return strip
+        try:
+            row, section = self.wrapped_document._offset_to_line_info[y + self.scroll_offset.y]
+        except (IndexError, TypeError, ValueError):
+            return strip
+        palette = themes.current()
+        change = self.change_rows.get(row) if section == 0 and self.show_line_numbers else None
+        if change is None or not self.gutter_width:
+            return strip
+        gutter = self.gutter_width
+        mark = palette.style(f"diff-{change}", f"diff-{change}-bg")
+        number = strip.crop(0, gutter - 1)
+        number = Strip(list(Segment.apply_style(list(number), post_style=mark)), number.cell_length)
+        strip = Strip.join([number, strip.crop(gutter - 1, strip.cell_length)])
+        if palette.marks and (glyph := MARGIN_MARKS.get(change)) is not None:
+            # hue told these apart: a mark in the margin's last cell tells them on a monochrome theme
+            cell = palette.style("editor-gutter", None, bold=True)
+            strip = Strip.join([strip.crop(0, gutter - 1), Strip([Segment(glyph, cell)], 1),
+                                strip.crop(gutter, strip.cell_length)])
+        return strip
 
     def reveal_cursor(self) -> None:
         """The cursor in view with its line in the middle, and sideways only as far as needed."""

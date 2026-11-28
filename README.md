@@ -10,8 +10,7 @@ into its models, fields and methods, edit with syntax highlighting, find and
 replace in a file or across the folder, and save. Its desktop (themes,
 dialogs, Explorer, search) is adapted from
 [Divide](https://github.com/divengine/divide). More arrives in small, reviewed
-increments: Git next, then language-server navigation and completion, then
-debugging. The design is in
+increments: language-server navigation and completion next, then debugging. The design is in
 [docs/architecture/reuse-study.md](docs/architecture/reuse-study.md).
 
 ![The desktop: Explorer with an Odoo model unfolded, the editor, the Outline and Find in files](docs/images/desktop.png)
@@ -73,6 +72,18 @@ and the **Outline** of the active Python file at the right.
   file marks (Options > File type marks) are kept in
   `~/.config/turbodoo/preferences.json`. `turbodoo PATH --palette NAME
   --colors DEPTH` overrides them for one run.
+- **Git**: when the folder is in a repository, the Explorer marks changed files
+  (`M`, `A`, `?`...) and the folders that hold them, and its bottom border shows
+  the branch and how many files changed; editors mark changed lines in their
+  gutter. **Git > Changes** lists the staged, changed and untracked files with
+  the diff of the one under the bar (S: side by side or unified); Space stages
+  or unstages, Enter opens the file, Ctrl+K commits. **Commit** asks for a
+  message (Ctrl+Enter or Ctrl+J commits, Esc cancels). **History** shows the
+  commits with their graph and details; Enter shows a commit's diff. **Diff of
+  the file** and **File history** work on the file being edited. The state is
+  read again in the background after saves, after every Git action and every
+  few seconds. This first slice never discards changes, amends, switches,
+  merges or deletes branches, stashes, or talks to a remote.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
@@ -91,6 +102,7 @@ and the **Outline** of the active Python file at the right.
 | Ctrl+G | Search > Go to line |
 | Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | undo, redo, cut, copy, paste, select all |
 | Ctrl+B, Alt+L | Window > Explorer, Window > Outline |
+| Alt+G | the Git menu: Changes, Commit, History, Diff of the file, File history |
 | F5, F6, Shift+F6, Alt+1..9 | zoom, next and previous window, the window of that number |
 | F10, Alt+letter | the menu bar, the menu of that letter |
 | F1 | Help > About |
@@ -103,6 +115,10 @@ and the **Outline** of the active Python file at the right.
 ![The file dialog: folders, filter, history, the folder and the entry's details](docs/images/file-dialog.png)
 
 ![The Explorer's local menu](docs/images/explorer-menu.png)
+
+![Git > Changes: staged, changed and untracked files, the diff side by side](docs/images/git-changes.png)
+
+![Git > History: the commits, the focused one's details](docs/images/git-history.png)
 
 Exit codes are stable:
 
