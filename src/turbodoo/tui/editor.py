@@ -3,9 +3,15 @@
 # DivEditor.reveal_cursor), src/divide/editor/theme.py (editor_theme) and src/divide/ui/windows.py
 # (EditorWindow: saved text, dirty state, the close command through the app),
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5; Git's gutter marks from src/divide/ui/windows.py (EditorView.set_change_marks,
-# EditorView.render_line, MARGIN_MARKS) at the same commit;
+# EditorView.render_line, MARGIN_MARKS) at the same commit; the language server's completion, signature,
+# documentation, Ctrl+click and diagnostics from src/divide/ui/windows.py (EditorView: completing,
+# action_complete, _caret_index, update_completion, show_completion, hide_completion, _info, signature_shown,
+# show_signature, hide_signature, show_doc, hide_doc, _ask_doc, accept_completion, _refresh_completion,
+# _schedule_completion, _on_key, on_text_area_changed, on_text_area_selection_changed, _signature_follow,
+# on_blur, on_click) and src/divide/editor/div_editor.py (set_server_diagnostics, diagnostic_at), same commit;
 # changes: Textual's own tree-sitter grammars instead of Divide's lexers; the editor colours of every palette
-# (editor_theme, all_themes) keyed by Textual's capture names; no diagnostics, completion, debugger or git marks;
+# (editor_theme, all_themes) keyed by Textual's capture names; completion from the language server only (no
+# Div completion); diagnostics drawn as highlights of TextArea's lines; Ctrl+click goes to the definition;
 # the on-disk stamp of turbodoo.services.files; Enter keeps the indentation; no debugger bars in the gutter.
 """The editor: a Textual ``TextArea`` with Python (and other) highlighting, in a Turbo Vision window.
 
@@ -33,6 +39,7 @@ from textual_vision.group import TVViewMixin
 
 from turbodoo.services.files import SourceFile, Stamp
 from turbodoo.tui import themes
+from turbodoo.tui.completion import CARET, CompletionPopup, CompletionResult, InfoPopup
 from turbodoo.tui.windows import IndicatorFrame, _TVWindow
 
 LANGUAGES = {".py": "python", ".xml": "xml", ".js": "javascript", ".css": "css", ".scss": "css", ".json": "json",
@@ -83,7 +90,10 @@ class CodeEditor(TextArea, TVViewMixin):
     DEFAULT_CSS = """
     CodeEditor, CodeEditor:focus { border: none; padding: 0; width: 1fr; height: 1fr; }
     """
-    BINDINGS = [Binding("ctrl+a", "select_all", "Select all", show=False)]  # TextArea's ctrl+a is Home
+    BINDINGS = [
+        Binding("ctrl+a", "select_all", "Select all", show=False),  # TextArea's ctrl+a is Home
+        Binding("ctrl+space,ctrl+@", "complete", "Complete", show=False),
+    ]
 
     def __init__(self, text: str, *, path: Path | None, read_only: bool = False, classes: str | None = None) -> None:
         super().__init__(text, language=language_for(path), theme="css", soft_wrap=False, tab_behavior="indent",
@@ -94,6 +104,28 @@ class CodeEditor(TextArea, TVViewMixin):
             self.register_theme(theme)
         self.apply_palette()
         self.change_rows: dict[int, str] = {}  # git: the rows changed since the last commit (add, mod, del)
+        self.diagnostics: list = []  # the language server's (turbodoo.services.lsp.ServerDiagnostic)
+        self._diagnostic_spans: dict[int, list[tuple[int, int, str]]] = {}  # row -> (byte start, end, style)
+        self._popup: CompletionPopup | None = None
+        self._signature: InfoPopup | None = None  # the call's signature, over the line
+        self._doc: InfoPopup | None = None  # the documentation of the selected completion
+        self._hover: InfoPopup | None = None  # what the server knows about the name under the cursor
+        self._typed = False  # the last change came from a key typed here
+        self._completion_pending = False
+        self._reveal_tries = 0
+
+    @property
+    def path(self) -> Path | None:
+        """The file this editor shows (its window's)."""
+        window = self.parent
+        while window is not None and not isinstance(window, EditorWindow):
+            window = window.parent
+        return window.path if window is not None else None
+
+    @property
+    def intelligent(self) -> bool:
+        """The language server knows this text: Python, editable, of a file."""
+        return self.language == "python" and not self.read_only
 
     def on_mount(self) -> None:
         self.app.theme_changed_signal.subscribe(self, lambda _theme: self.apply_palette())
@@ -109,9 +141,42 @@ class CodeEditor(TextArea, TVViewMixin):
             self.language = language
 
     async def _on_key(self, event: events.Key) -> None:
-        """Enter keeps the line's indentation (one level more after a ``:``); Esc stays in the editor."""
+        """Enter keeps the line's indentation (one level more after a ``:``); Esc stays in the editor.
+        While the completion list shows, Up/Down/PgUp/PgDn move in it, Enter/Tab accept, Esc closes it."""
         if self.read_only:
             return
+        if self.hover_shown:
+            self.hide_hover()
+            if event.key == "escape":
+                event.stop()
+                event.prevent_default()
+                return
+        if self.completing:
+            assert self._popup is not None
+            moves = {"up": (self._popup.move, -1), "down": (self._popup.move, 1),
+                     "pageup": (self._popup.page, -1), "pagedown": (self._popup.page, 1)}
+            if event.key in moves:
+                method, delta = moves[event.key]
+                method(delta)
+                self._ask_doc()
+            elif event.key in ("enter", "tab"):
+                self.accept_completion()
+            elif event.key == "escape":
+                self.hide_completion()
+            else:
+                if event.is_printable or event.key == "backspace":
+                    self._typed = True
+                return
+            event.stop()
+            event.prevent_default()
+            return
+        if event.key == "escape" and self.signature_shown:
+            self.hide_signature()
+            event.stop()
+            event.prevent_default()
+            return
+        if event.is_printable or event.key == "backspace":
+            self._typed = True
         if event.key == "enter":
             event.stop()
             event.prevent_default()  # instead of TextArea's plain newline
@@ -127,30 +192,246 @@ class CodeEditor(TextArea, TVViewMixin):
             event.prevent_default()  # TextArea would move the focus out of the window
 
     def _render_line(self, y: int):
-        """TextArea paints the selection before the syntax colours, so a selected keyword keeps its own
-        colour on the selection's background. As Borland's editors do, a block is drawn in the selection's
+        """The language server's diagnostics are drawn over the syntax colours, as more highlights of their
+        lines. TextArea paints the selection before the syntax colours, so a selected keyword keeps its own
+        colour on the selection's background; as Borland's editors do, a block is drawn in the selection's
         colours only: the selection goes last, as one more highlight of its lines."""
-        start, end = self.selection
-        if start == end:
-            return super()._render_line(y)
         try:
             row = self.wrapped_document._offset_to_line_info[y + self.scroll_offset.y][0]
         except (IndexError, KeyError, TypeError):
             return super()._render_line(y)
-        (top_row, top_col), (bottom_row, bottom_col) = sorted((start, end))
-        if not top_row <= row <= bottom_row:
-            return super()._render_line(y)
-        text = self.document.get_line(row)
-        a = top_col if row == top_row else 0
-        b = bottom_col if row == bottom_row else len(text)
-        if b <= a:
+        extra = list(self._diagnostic_spans.get(row, ()))
+        start, end = self.selection
+        if start != end:
+            (top_row, top_col), (bottom_row, bottom_col) = sorted((start, end))
+            if top_row <= row <= bottom_row:
+                text = self.document.get_line(row)
+                a = top_col if row == top_row else 0
+                b = bottom_col if row == bottom_row else len(text)
+                if b > a:
+                    extra.append((len(text[:a].encode()), len(text[:b].encode()), SELECTION))
+        if not extra:
             return super()._render_line(y)
         spans = self._highlights[row]
-        spans.append((len(text[:a].encode()), len(text[:b].encode()), SELECTION))
+        spans.extend(extra)
         try:
             return super()._render_line(y)
         finally:
-            spans.pop()
+            del spans[len(spans) - len(extra):]
+
+    # ------------------------------------------------------------ diagnostics
+    def set_diagnostics(self, diagnostics: list) -> None:
+        """The language server's errors and warnings (offsets into the text), underlined in their colours."""
+        self.diagnostics = list(diagnostics)
+        spans: dict[int, list[tuple[int, int, str]]] = {}
+        doc = self.document
+        for d in self.diagnostics:
+            (row, col), (end_row, end_col) = doc.get_location_from_index(d.start), doc.get_location_from_index(d.end)
+            for r in range(row, min(end_row, doc.line_count - 1) + 1):
+                line = doc.get_line(r)
+                a = col if r == row else 0
+                b = end_col if r == end_row else len(line)
+                if b <= a:
+                    b = min(len(line), a + 1) if r == row else a
+                if b > a:
+                    spans.setdefault(r, []).append((len(line[:a].encode()), len(line[:b].encode()),
+                                                    f"diag.{d.severity}"))
+        self._diagnostic_spans = spans
+        self.refresh()
+
+    def diagnostic_at(self, row: int, column: int):
+        """The diagnostic under (row, column), else the first one of the row."""
+        offset = self.document.get_index_from_location((row, column))
+        on_row = []
+        for d in self.diagnostics:
+            if d.start <= offset <= d.end:
+                return d
+            if self.document.get_location_from_index(d.start)[0] == row:
+                on_row.append(d)
+        return on_row[0] if on_row else None
+
+    # ------------------------------------------------------------ completion
+    @property
+    def completing(self) -> bool:
+        return self._popup is not None and self._popup.display and self._popup.result is not None
+
+    def action_complete(self) -> None:
+        self.update_completion(explicit=True)
+
+    def _caret_index(self) -> int | None:
+        sel = self.selection
+        if sel.start != sel.end:
+            return None
+        return self.document.get_index_from_location(sel.end)
+
+    def update_completion(self, explicit: bool = False) -> None:
+        """Asked to the language server; the answer comes back in show_completion."""
+        provider = getattr(self.app, "lsp_complete", None)
+        if provider is None or not self.intelligent or self._caret_index() is None:
+            self.hide_completion()
+        else:
+            provider(self, explicit)
+
+    def show_completion(self, result: CompletionResult | None, explicit: bool) -> None:
+        if result is None or not result.items or not self.has_focus:
+            self.hide_completion()
+            return
+        if self._popup is None or not self._popup.is_attached:
+            self._popup = CompletionPopup(self)
+            self.screen.mount(self._popup)
+        x, y = self.cursor_screen_offset
+        self._popup.show(result, explicit=explicit, at=(x - len(result.prefix), y), screen_size=tuple(self.screen.size))
+        self._ask_doc()
+
+    def hide_completion(self) -> None:
+        if self._popup is not None:
+            self._popup.result = None
+            self._popup.display = False
+        self.hide_doc()
+
+    def _info(self, which: str) -> InfoPopup:
+        popup = getattr(self, "_" + which)
+        if popup is None or not popup.is_attached:
+            popup = InfoPopup(which)
+            setattr(self, "_" + which, popup)
+            self.screen.mount(popup)
+        return popup
+
+    @property
+    def signature_shown(self) -> bool:
+        return self._signature is not None and self._signature.display and bool(self._signature.lines)
+
+    def show_signature(self, lines: list[str], mark: tuple[int, int, int] | None) -> None:
+        """Over the cursor's line (under it when there is no room above)."""
+        if not self.has_focus:
+            return
+        popup = self._info("signature")
+        x, y = self.cursor_screen_offset
+        width, height = len(max(lines, key=len)) + 4, len(lines) + 2
+        sw, sh = self.screen.size
+        top = y - height if y - height >= 1 else y + 1
+        popup.show(lines, x=min(max(0, x - 2), max(0, sw - width - 2)), y=min(top, max(0, sh - height - 1)), mark=mark)
+
+    def hide_signature(self) -> None:
+        if self._signature is not None:
+            self._signature.hide()
+
+    def show_doc(self, lines: list[str]) -> None:
+        """Beside the completion list (on its left when there is no room on its right)."""
+        if not self.completing or not lines:
+            self.hide_doc()
+            return
+        popup = self._info("doc")
+        assert self._popup is not None
+        px, py = int(self._popup.styles.offset.x.value), int(self._popup.styles.offset.y.value)
+        pw = int(self._popup.styles.width.value)
+        width = len(max(lines, key=len)) + 4
+        sw, sh = self.screen.size
+        x = px + pw + 2
+        if x + width > sw:
+            x = px - width - 1
+        if x < 0:
+            x = max(0, sw - width - 2)
+        popup.show(lines, x=x, y=min(py, max(0, sh - len(lines) - 3)))
+
+    @property
+    def hover_shown(self) -> bool:
+        return self._hover is not None and self._hover.display and bool(self._hover.lines)
+
+    def show_hover(self, lines: list[str]) -> None:
+        """Under the cursor's line (over it when there is no room below); any key or move closes it."""
+        if not lines:
+            return
+        popup = self._info("hover")
+        x, y = self.cursor_screen_offset
+        width, height = len(max(lines, key=len)) + 4, len(lines) + 2
+        sw, sh = self.screen.size
+        top = y + 1 if y + 1 + height <= sh - 1 else max(1, y - height)
+        popup.show(lines, x=min(max(0, x - 2), max(0, sw - width - 2)), y=top)
+
+    def hide_hover(self) -> None:
+        if self._hover is not None:
+            self._hover.hide()
+
+    def hide_doc(self) -> None:
+        if self._doc is not None:
+            self._doc.hide()
+
+    def _ask_doc(self) -> None:
+        """The selected completion changed: its documentation, when the server knows it."""
+        item = self._popup.selected if self._popup is not None and self.completing else None
+        provider = getattr(self.app, "lsp_document", None)
+        if item is None or item.data is None or provider is None:
+            self.hide_doc()
+            return
+        provider(self, item)
+
+    def accept_completion(self) -> None:
+        popup = self._popup
+        item = popup.selected if popup is not None else None
+        result = popup.result if popup is not None else None
+        self.hide_completion()
+        offset = self._caret_index()
+        if item is None or result is None or offset is None or result.start > offset:
+            return
+        insert = item.insert
+        caret = insert.find(CARET)
+        insert = insert.replace(CARET, "")
+        after = item.after if item.after and not self.text.startswith(item.after, offset) else ""
+        doc = self.document
+        self.replace(insert + after, doc.get_location_from_index(result.start), doc.get_location_from_index(offset))
+        cursor = result.start + (caret if caret >= 0 else len(insert))
+        # other edits that come with the item (an import line): before the word only, from the last to the
+        # first, inserts at one place in the server's order
+        extra = [(i, e) for i, e in enumerate(item.extra) if e[1] <= result.start]
+        for _, (start, end, text) in sorted(extra, key=lambda pair: (-pair[1][0], -pair[0])):
+            self.replace(text, doc.get_location_from_index(start), doc.get_location_from_index(end))
+            cursor += len(text) - (end - start)
+        self.move_cursor(doc.get_location_from_index(cursor))
+        self._typed = False
+        if item.retrigger:
+            self.call_after_refresh(self.update_completion, True)
+
+    def _refresh_completion(self) -> None:
+        self._completion_pending = False
+        typed, self._typed = self._typed, False
+        if self.completing:
+            self.update_completion(self._popup.explicit)  # type: ignore[union-attr]
+        elif typed:
+            self.update_completion(explicit=False)
+
+    def _schedule_completion(self) -> None:
+        if not self._completion_pending and (self._typed or self.completing):
+            self._completion_pending = True
+            self.call_after_refresh(self._refresh_completion)
+
+    def on_text_area_changed(self) -> None:
+        if self.intelligent:
+            self._schedule_completion()
+            self._signature_follow()
+
+    def on_text_area_selection_changed(self) -> None:
+        self.hide_hover()
+        if self.intelligent:
+            self._schedule_completion()
+            if self.signature_shown:
+                self._signature_follow()
+
+    def _signature_follow(self) -> None:
+        hook = getattr(self.app, "lsp_signature_changed", None)
+        if hook is not None:
+            hook(self)
+
+    def on_blur(self) -> None:
+        self.hide_completion()
+        self.hide_signature()
+        self.hide_hover()
+
+    def on_click(self, event: events.Click) -> None:
+        """Ctrl+click goes to the definition, after the click has placed the cursor (where the terminal
+        reports the Ctrl key with the mouse: F12 always does the same)."""
+        if event.ctrl and self.intelligent and hasattr(self.app, "lsp_go_to_definition"):
+            self.call_after_refresh(self.app.lsp_go_to_definition, self)
 
     def set_change_marks(self, rows: dict[int, str]) -> None:
         """git's marks in the gutter: the line number on green (added), brown (changed) or
@@ -185,14 +466,23 @@ class CodeEditor(TextArea, TVViewMixin):
 
     def reveal_cursor(self) -> None:
         """The cursor in view with its line in the middle, and sideways only as far as needed."""
+        if self.scrollable_content_region.width <= self.gutter_width + 3 and self._reveal_tries < 20:
+            # a window just opened has no width yet: scrolled now, it would scroll sideways to the cursor
+            self._reveal_tries += 1
+            self.set_timer(0.05, self.reveal_cursor)
+            return
+        self._reveal_tries = 0
         self._recompute_cursor_offset()
         x, y = self._cursor_offset
         start_x, start_y = self.wrapped_document.location_to_offset(self.selection.start)
         left, right = x, x + 3
         if start_y == y and abs(start_x - x) + 3 <= self.scrollable_content_region.width - self.gutter_width:
             left, right = min(start_x, x), max(start_x, x) + 3
-        self.scroll_to_region(Region(left, y, right - left, 1), spacing=Spacing(right=self.gutter_width),
-                              animate=False, force=True)
+        if right <= self.scrollable_content_region.width - self.gutter_width:
+            self.scroll_to(x=0, animate=False, force=True, immediate=True)  # it fits from the line's start
+        else:
+            self.scroll_to_region(Region(left, y, right - left, 1), spacing=Spacing(right=self.gutter_width),
+                                  animate=False, force=True)
         self.scroll_to(y=max(0, y - self.scrollable_content_region.height // 2), animate=False, force=True,
                        immediate=True)
 

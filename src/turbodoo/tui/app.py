@@ -4,7 +4,7 @@
 # _free_number, action_window, _initial_query, search_dialog, search, _replace, _select_in),
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
-# no Div, PHP, debugger, Git, web or MCP features.
+# no Div, PHP, debugger, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -18,6 +18,11 @@ Ctrl+F, Ctrl+R     Search > Find, Replace (in the Explorer, Ctrl+R refreshes)
 Ctrl+L             Search > Search again
 Shift+F2           Search > Find in files (also Ctrl+Shift+F)
 Ctrl+G             Search > Go to line
+F12, Ctrl+click    Search > Go to definition (Python, through the language server)
+Shift+F12          Search > Find references
+Ctrl+F1            Search > Symbol information (the server's hover)
+Alt+Left           Search > Go back (to where Go to definition or a reference was taken)
+Ctrl+Space         complete the name under the cursor (the list also opens by itself as you type)
 F5, F6, Shift+F6   Window > Zoom, Next, Previous; Alt+1..9 the window of that number
 Ctrl+B, Alt+L      Window > Explorer, Outline
 Alt+F3, Ctrl+W     close the active window (asking about unsaved changes)
@@ -83,6 +88,18 @@ from turbodoo.tui.editor import EditorWindow
 from turbodoo.tui.explorer import TREE_HINT, ExplorerWindow
 from turbodoo.tui.explorer_ops import ExplorerMixin
 from turbodoo.tui.findfiles import FindInFilesMixin, FindResultsWindow
+from turbodoo.services.lsp import PythonSetup
+from turbodoo.tui.lsp import (
+    CM_LSP_BACK,
+    CM_LSP_DEFINITION,
+    CM_LSP_HOVER,
+    CM_LSP_PROBLEMS,
+    CM_LSP_REFERENCES,
+    CM_LSP_RESTART,
+    CM_LSP_SETUP,
+    LSP_COMMANDS,
+    LspMixin,
+)
 from turbodoo.tui.git import (
     CM_GIT_CHANGES,
     CM_GIT_COMMIT,
@@ -109,7 +126,8 @@ COMMANDS: dict[str, int] = {
     "OPEN_FOLDER": CM_OPEN_FOLDER, "OPEN": Command.OPEN, "OPEN_FILE": Command.OPEN, "SAVE": Command.SAVE,
     "FIND": CM_FIND, "REPLACE": CM_REPLACE, "FIND_AGAIN": CM_FIND_AGAIN, "FIND_IN_FILES": CM_FIND_IN_FILES,
     "GOTO_LINE": CM_GOTO_LINE, "EXPLORER": CM_EXPLORER, "OUTLINE": CM_OUTLINE, "NEXT": Command.NEXT,
-    "PREV": Command.PREV, "ZOOM": Command.ZOOM,
+    "PREV": Command.PREV, "ZOOM": Command.ZOOM, "DEFINITION": CM_LSP_DEFINITION, "REFERENCES": CM_LSP_REFERENCES,
+    "HOVER": CM_LSP_HOVER, "BACK": CM_LSP_BACK,
 }
 EXPLORER_WIDTH, OUTLINE_WIDTH, RESULTS_HEIGHT = ExplorerWindow.WIDTH, 36, 9
 
@@ -149,7 +167,7 @@ class WelcomeWindow(Window):
                          id="welcome-keys", markup=False)
 
 
-class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Application):
+class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -182,9 +200,14 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
         Binding("shift+f6,ctrl+pageup", "command('PREV')", "Previous window", show=False, priority=True),
         Binding("ctrl+b", "command('EXPLORER')", "Explorer", show=False, priority=True),
         Binding("alt+l,ctrl+shift+o", "command('OUTLINE')", "Outline", show=False, priority=True),
+        Binding("f12", "command('DEFINITION')", "Go to definition", show=False, priority=True),
+        Binding("shift+f12", "command('REFERENCES')", "Find references", show=False, priority=True),
+        Binding("ctrl+f1", "command('HOVER')", "Symbol information", show=False, priority=True),
+        Binding("alt+left", "command('BACK')", "Go back", show=False, priority=True),
     ] + [Binding(f"alt+{n}", f"window({n})", show=False) for n in range(1, 10)]
 
-    def __init__(self, path: Path | None = None, *, palette: str | None = None, colors: str | None = None) -> None:
+    def __init__(self, path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
+                 python: PythonSetup | None = None) -> None:
         fix_alt_keys()  # the TUI's own terminal compatibility (turbodoo.tui.compat)
         saved = preferences.load()
         palette = palette or saved.get("palette")
@@ -207,6 +230,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
         self.last_search = "find"
         self.editor_layout = "stack"  # stack (the default), tile or cascade: Window > Tile, Cascade
         self._outline_timer = None
+        self._lsp_init(python)
 
     # ------------------------------------------------------------ the shell
     def watch_theme(self, name: str) -> None:
@@ -255,7 +279,12 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
                     MenuItem(_("~S~earch again"), CM_FIND_AGAIN, "Ctrl+L"),
                     MenuItem(_("Fin~d~ in files..."), CM_FIND_IN_FILES, "Shift+F2"),
                     Separator(),
-                    MenuItem(_("~G~o to line number..."), CM_GOTO_LINE, "Ctrl+G")),
+                    MenuItem(_("~G~o to line number..."), CM_GOTO_LINE, "Ctrl+G"),
+                    Separator(),
+                    MenuItem(_("Go to d~e~finition"), CM_LSP_DEFINITION, "F12"),
+                    MenuItem(_("Find refere~n~ces"), CM_LSP_REFERENCES, "Shift+F12"),
+                    MenuItem(_("Symbol ~i~nformation"), CM_LSP_HOVER, "Ctrl+F1"),
+                    MenuItem(_("Go ~b~ack"), CM_LSP_BACK, "Alt+Left")),
             SubMenu(_("~G~it"),
                     MenuItem(_("~C~hanges"), CM_GIT_CHANGES),
                     MenuItem(_("C~o~mmit..."), CM_GIT_COMMIT),
@@ -267,6 +296,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
                     MenuItem(_("~E~xplorer"), CM_EXPLORER, "Ctrl+B"),
                     MenuItem(_("~O~utline"), CM_OUTLINE, "Alt+L"),
                     MenuItem(_("Find ~r~esults"), CM_RESULTS),
+                    MenuItem(_("~P~roblems"), CM_LSP_PROBLEMS),
                     Separator(),
                     MenuItem(_("~T~ile"), Command.TILE),
                     MenuItem(_("C~a~scade"), Command.CASCADE),
@@ -279,6 +309,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
                     MenuItem(_("~W~elcome"), CM_WELCOME)),
             SubMenu(_("~O~ptions"),
                     MenuItem(_("~C~olors..."), CM_COLORS),
+                    Separator(),
+                    MenuItem(_("Python and ~O~doo..."), CM_LSP_SETUP),
+                    MenuItem(_("~R~estart the Python server"), CM_LSP_RESTART),
                     Separator(),
                     MenuItem(_("Plain ~s~ymbols"), CM_ICONS, param=icons_mod.PLAIN),
                     MenuItem(_("~F~ile type marks"), CM_ICONS, param=icons_mod.MARKS)),
@@ -327,8 +360,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             status.set_hint(TREE_HINT)
         elif isinstance(active, OutlineWindow):
             status.set_hint(OutlineWindow.HINT)
-        elif isinstance(active, FindResultsWindow):
-            status.set_hint(FindResultsWindow.HINT)
+        elif isinstance(active, LocationsWindow) and getattr(active, "HINT", None):
+            status.set_hint(type(active).HINT)
         elif isinstance(active, (_GitWindow, DiffWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
@@ -336,7 +369,11 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
         elif isinstance(active, EditorWindow):
             language = active.editor.language or _("text")
             branch = f" · git {self.git_state.branch or '?'}" if self.git_state is not None else ""
-            status.set_hint(f"{language} · {shown_path(active.path)}{branch}")
+            problem = active.editor.diagnostic_at(*active.editor.cursor_location) if active.editor.diagnostics else None
+            if problem is not None:
+                status.set_hint(f"{problem.severity}: {' '.join(problem.message.split())}")
+            else:
+                status.set_hint(f"{language} · {shown_path(active.path)}{branch}")
         else:
             status.set_hint(shown_path(self.folder) if self.folder is not None else _("No folder open: Ctrl+O"))
 
@@ -425,7 +462,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
         explorer = EXPLORER_WIDTH if self.explorer() is not None and width >= 70 else 0
         outline = OUTLINE_WIDTH if self.outline() is not None and width - explorer >= 70 else 0
         middle = max(20, width - explorer - outline)
-        bottom = self.find_results_window() is not None or self.git_log() is not None
+        bottom = any(isinstance(w, LocationsWindow) for w in self.windows()) or self.git_log() is not None
         results = RESULTS_HEIGHT if bottom and height >= 20 else 0
         return {"explorer": Region(0, 0, explorer or EXPLORER_WIDTH, height),
                 "editor": Region(explorer, 0, middle, height - results),
@@ -553,6 +590,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
     def editor_changed(self, window: EditorWindow) -> None:
         """Typing: the Outline, the Explorer's symbols and Git's gutter marks are redone once the keys stop."""
         self.git_editor_changed(window.editor)
+        self.lsp_changed(window)
         self._stop_outline_timer()
         self._outline_timer = self.set_timer(REDO_AFTER, lambda: self._redo_symbols(window))
 
@@ -577,6 +615,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             self.notify(_("The symbols could not be updated: {error}").format(error=exc), severity="warning")
 
     def cursor_moved(self, window: EditorWindow) -> None:
+        if window.editor.diagnostics:
+            self.update_status()  # the problem under the cursor, if any
         outline = self.outline()
         if outline is not None and outline.source is window and outline.text == window.editor.text:
             outline.follow_cursor(window.editor.cursor_location[0])
@@ -619,6 +659,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             for window in self.editors():
                 if not await self.close_editor(window):
                     return False
+            await self.lsp_stop()  # the server knows one folder
             for window in self.windows():
                 if isinstance(window, (ExplorerWindow, WelcomeWindow, LocationsWindow, _GitWindow, DiffWindow,
                                        GitLogWindow)):
@@ -648,6 +689,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             self.insert_window(window)
             self.layout_windows()
             self.refresh_git_state()  # its gutter marks
+            self.lsp_changed(window)  # the language server learns of it (and starts with the first one)
             outline = self.outline()
             if outline is not None:
                 outline.load(window)
@@ -672,6 +714,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             await self.run_dialog(information(_("Save"), str(exc)))
             return False
         window.saved(source)
+        self.lsp_saved(window.path)
         explorer = self.explorer()
         if explorer is not None:
             explorer.explorer_tree.refresh_members(target)
@@ -704,6 +747,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
         """Close ``window`` without asking (its file was deleted or replaced, and it held no changes)."""
         outline = self.outline()
         window.close()
+        self.lsp_closed(window.path)
         if outline is not None and outline.source is window:
             rest = [w for w in self.editors() if w is not window]
             outline.load(rest[-1] if rest else None)
@@ -873,6 +917,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             for each in self.editors():
                 if not await self.close_editor(each):
                     return
+            await self.lsp_stop()
             self.exit(0)
         elif command == Command.MENU:
             if isinstance(self.menu_bar, DropMenuBar):
@@ -931,6 +976,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             await self.find_in_files()
         elif command in GIT_COMMANDS:
             await self.git_command(command)
+        elif command in LSP_COMMANDS:
+            await self.lsp_command(command, info)
         elif command == Command.NEXT:
             self._cycle(forward=True)
         elif command == Command.PREV:
@@ -976,7 +1023,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, Applic
             editor.editor.select_all()
 
 
-def run(path: Path | None = None, *, palette: str | None = None, colors: str | None = None) -> int:
+def run(path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
+        python: PythonSetup | None = None) -> int:
     """Run the TUI until the user exits; the exit code for the CLI."""
-    result = TurbodooApp(path, palette=palette, colors=colors).run()
+    result = TurbodooApp(path, palette=palette, colors=colors, python=python).run()
     return result if isinstance(result, int) else 0

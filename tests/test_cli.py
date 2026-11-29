@@ -62,13 +62,13 @@ def test_tui_without_a_terminal_fails_cleanly(monkeypatch):
 
 def test_no_command_means_the_tui(monkeypatch):
     called = []
-    monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None: called.append(path) or cli.EXIT_OK)
+    monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None, setup=None: called.append(path) or cli.EXIT_OK)
     assert run()[0] == cli.EXIT_OK and called == [None]
 
 
 def test_a_path_opens_the_tui_on_it(monkeypatch, tmp_path):
     called = []
-    monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None: called.append(path) or cli.EXIT_OK)
+    monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None, setup=None: called.append(path) or cli.EXIT_OK)
     assert run(str(tmp_path))[0] == cli.EXIT_OK and run("tui", str(tmp_path))[0] == cli.EXIT_OK
     assert called == [tmp_path, tmp_path]
 
