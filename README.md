@@ -124,10 +124,14 @@ and the **Outline** of the active Python file at the right.
   Errors and warnings are underlined, the one under the cursor is in the status
   line, and **Window > Problems** lists them. `odoo.addons.<name>` resolves
   into Community, Enterprise and the custom folders (the first folder that has
-  an addon wins, as in `addons_path`). Odoo's ORM is dynamic, so the checks a
-  static analyser gets wrong about it (unknown attributes on recordsets and
-  the like) are turned off; undefined names, unresolved imports and syntax
-  errors are reported. `self.env["model"]` is a bare `BaseModel` to the
+  an addon wins, as in `addons_path`). Odoo's ORM is dynamic, so one check
+  is off: attribute access (a model's fields come from every addon that
+  inherits it). Type errors stay visible: wrong arguments, assignments, return
+  types, operators, `None` where a value is needed. Only four Odoo idioms the
+  analyser misreads are left out: `fields.Selection([...])` (Odoo 19's untyped
+  `SENTINEL` default), `_inherit = "model"` as a string, `records.mapped(...)`
+  passed on as a list, and an empty field's `False` passed where a `str` or an
+  `int` is expected. `self.env["model"]` is a bare `BaseModel` to the
   server: its fields and methods from other addons are not known. The server
   starts with the first Python file and stops with Turbodoo.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and

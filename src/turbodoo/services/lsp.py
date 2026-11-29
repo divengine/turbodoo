@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -120,15 +121,41 @@ def guess_interpreter(folder: Path | None) -> Path | None:
     return interpreter_of(Path(active)) if active else None
 
 
-# What a static analyser gets wrong about Odoo's ORM: a model's fields and methods come from every class that
-# _inherit's it, assembled when the registry loads, and a recordset's type is the bare BaseModel. Left on,
-# these rules report hundreds of errors in each of Odoo's own files (about 250 in sale/models/sale_order.py,
-# nearly all of them reportAttributeAccessIssue); the server still reports undefined names, unresolved
-# imports, unbound variables and syntax errors.
-ORM_RULES = ("reportAttributeAccessIssue", "reportArgumentType", "reportCallIssue", "reportOptionalSubscript",
-             "reportOptionalMemberAccess", "reportOptionalOperand", "reportOptionalIterable", "reportOperatorIssue",
-             "reportAssignmentType", "reportIncompatibleVariableOverride", "reportIncompatibleMethodOverride",
-             "reportIndexIssue", "reportReturnType", "reportRedeclaration")
+# The one rule turned off: a model's fields and methods come from every class that _inherit's it, assembled
+# when the registry loads, and a recordset's type is the bare BaseModel, so reportAttributeAccessIssue flags
+# nearly every field access in Odoo code (about 250 times in sale/models/sale_order.py alone). Every other
+# rule stays on; the few Odoo idioms they misjudge are dropped one by one (odoo_idiom).
+ORM_RULES = ("reportAttributeAccessIssue",)
+
+_ARGUMENT = re.compile(r'Argument of type "([^"]*)"')
+
+
+def odoo_idiom(code: str | None, message: str, line: str) -> str | None:
+    """Why a diagnostic is a known misreading of Odoo, or None (it is shown). Measured on 530 model files
+    of Odoo 19 Community, Enterprise and custom addons with only ORM_RULES off: 2106 diagnostics, of which
+    these idioms were about 1500, in nearly every file.
+
+    - Odoo 19 declares ``Selection(selection=SENTINEL)`` without a type, and the server takes the default's
+      type, ``Sentinel``, as the parameter's: every ``fields.Selection([...])`` is flagged (589).
+    - ``_inherit = "res.partner"``: Odoo declares ``_inherit`` as a list and accepts a string (282).
+    - ``records.mapped("field")`` is a list or a recordset depending on the field, which only the registry
+      knows (``list[Any] | BaseModel``): ``sum(lines.mapped("price"))`` is flagged (about 100, and the
+      overloads of ``sum`` or ``join`` that fail on it with them).
+    - A field's value is ``False`` when it is empty (``str | Literal[False]``, a record's ``Id``): passing it
+      on is flagged wherever a plain ``str`` or ``int`` is expected (about 180).
+    """
+    if code == "reportArgumentType":
+        if re.search(r'parameter "\w+" of type "Sentinel"', message):
+            return "Odoo's untyped SENTINEL defaults"
+        argument = _ARGUMENT.search(message)
+        kind = argument.group(1) if argument else ""
+        if kind.startswith("list[Any] | BaseModel"):
+            return "mapped() is a list or a recordset"
+        if "|" in kind and "Literal[False]" in kind:
+            return "an empty field's value is False"
+    if code == "reportAssignmentType" and re.match(r"\s*_inherit\s*[:=]", line):
+        return "_inherit is a string or a list"
+    return None
 
 
 @dataclass(frozen=True)
@@ -604,11 +631,36 @@ class LspSession:
         return list(provider.trigger_characters or []) if provider else []
 
 
+def _within(inner: types.Range, outer: types.Range) -> bool:
+    return ((outer.start.line, outer.start.character) <= (inner.start.line, inner.start.character)
+            and (inner.end.line, inner.end.character) <= (outer.end.line, outer.end.character))
+
+
+def odoo_items(text: str, items: list[types.Diagnostic]) -> list[types.Diagnostic]:
+    """``items`` without Odoo's idioms (odoo_idiom), nor the failed overloads of a call that only fails
+    because of one of them (``sum(lines.mapped("price"))``)."""
+    lines = text.split("\n")
+    dropped = [d.range for d in items
+               if odoo_idiom(str(d.code) if d.code else None, d.message,
+                             lines[d.range.start.line] if d.range.start.line < len(lines) else "")]
+    kept = []
+    for d in items:
+        line = lines[d.range.start.line] if d.range.start.line < len(lines) else ""
+        if odoo_idiom(str(d.code) if d.code else None, d.message, line):
+            continue
+        if d.code == "reportCallIssue" and d.message.startswith("No overloads") and any(
+                _within(r, d.range) for r in dropped):
+            continue
+        kept.append(d)
+    return kept
+
+
 def diagnostics_in(text: str, items: list[types.Diagnostic], source: str) -> list[ServerDiagnostic]:
-    """The server's diagnostics as text ranges; hints and information are left out."""
+    """The server's diagnostics as text ranges; hints and information are left out, and so are the Odoo
+    idioms a static analyser misreads (odoo_items)."""
     starts = line_starts(text)
     out: list[ServerDiagnostic] = []
-    for d in items:
+    for d in odoo_items(text, items):
         severity = d.severity or types.DiagnosticSeverity.Error
         if severity > types.DiagnosticSeverity.Warning:
             continue

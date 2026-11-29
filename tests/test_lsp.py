@@ -23,6 +23,10 @@ from turbodoo.tui.lsp import ProblemsWindow, ReferencesWindow, completion_result
 
 FIELDS = 'class Char:\n    """A field of text."""\n\n    def __init__(self, string=None, required=False):\n' \
          '        self.string = string\n'
+# Odoo 19's Selection: an untyped parameter whose default is a Sentinel (odoo/orm/fields_selection.py)
+SELECTION = ("\n\nimport enum\n\n\nclass Sentinel(enum.Enum):\n    SENTINEL = enum.auto()\n\n\n"
+             "SENTINEL = Sentinel.SENTINEL\n\n\nclass Selection:\n"
+             "    def __init__(self, selection=SENTINEL, string=None):\n        self.selection = selection\n")
 THREAD = "class MailThread:\n    def message_post(self, body=''):\n        return body\n"
 MEMBER = ("from odoo import fields\n"
           "from odoo.addons.mail.models.mail_thread import MailThread\n"
@@ -49,7 +53,7 @@ def odoo(tmp_path: Path) -> PythonSetup:
     """Community (``odoo/`` without ``__init__.py``, as Odoo 19), an Enterprise addon and a custom addon."""
     community = tmp_path / "community"
     write(community / "odoo" / "release.py", "version_info = (19, 0)\n")
-    write(community / "odoo" / "fields.py", FIELDS)
+    write(community / "odoo" / "fields.py", FIELDS + SELECTION)
     write(community / "addons" / "mail" / "__manifest__.py", "{'name': 'Mail'}\n")
     write(community / "addons" / "mail" / "__init__.py", "")
     write(community / "addons" / "mail" / "models" / "__init__.py", "")
@@ -158,6 +162,46 @@ def test_the_server_completes_resolves_odoo_and_finds_references(odoo: PythonSet
         assert process.returncode is not None and session.temp is None
 
     asyncio.run(flow())
+
+
+@needs_server
+def test_python_type_errors_stay_visible_and_odoo_idioms_do_not(odoo: PythonSetup):
+    """Only reportAttributeAccessIssue is off: a wrong argument, assignment, return or operator is still an
+    error; an Odoo idiom the analyser misreads (Selection's untyped SENTINEL default) is not shown."""
+    loan = odoo.addons[0] / "library" / "models" / "loan.py"
+    text = ("from odoo import fields\n\n\nclass Loan:\n"
+            "    state = fields.Selection([('draft', 'Draft')], string='State')\n\n\n"
+            "def total(days: int) -> int:\n    return 'many'\n\n\n"
+            "limit: int = 'ten'\nresult = total('14') + 'x'\n")
+    write(loan, text)
+    published: dict[Path, list] = {}
+
+    async def flow():
+        session = lsp.LspSession(*SERVER, odoo.addons[0], odoo,
+                                 on_diagnostics=lambda path, items: published.__setitem__(path, items))
+        assert await session.start(), session.failed
+        try:
+            session.open(loan, text)
+            for _ in range(150):
+                if len(published.get(loan) or published.get(loan.resolve()) or []) >= 5:
+                    break
+                await asyncio.sleep(0.1)
+        finally:
+            await session.stop()
+
+    asyncio.run(flow())
+    raw = published.get(loan) or published.get(loan.resolve()) or []
+    assert any("Sentinel" in d.message for d in raw)  # the server does misread Selection...
+    shown = lsp.diagnostics_in(text, raw, "basedpyright")
+    assert not any("Sentinel" in d.message for d in shown)  # ...and Turbodoo leaves it out
+    errors = sorted((d.line, d.message) for d in shown if d.severity == "error")
+    expected = [(8, 'Type "Literal[\'many\']" is not assignable to return type "int"'),
+                (11, 'Type "Literal[\'ten\']" is not assignable to declared type "int"'),
+                (12, 'Argument of type "Literal[\'14\']" cannot be assigned to parameter "days"'),
+                (12, 'Operator "+" not supported for types "int" and "Literal[\'x\']"')]
+    assert len(errors) == len(expected)
+    assert all(line == want_line and message.startswith(want)
+               for (line, message), (want_line, want) in zip(errors, expected)), errors
 
 
 def lsp_text(hover) -> str:
