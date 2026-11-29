@@ -12,7 +12,10 @@
 # changes: Textual's own tree-sitter grammars instead of Divide's lexers; the editor colours of every palette
 # (editor_theme, all_themes) keyed by Textual's capture names; completion from the language server only (no
 # Div completion); diagnostics drawn as highlights of TextArea's lines; Ctrl+click goes to the definition;
-# the on-disk stamp of turbodoo.services.files; Enter keeps the indentation; no debugger bars in the gutter.
+# the on-disk stamp of turbodoo.services.files; Enter keeps the indentation. The debugger's bars in the gutter from
+# src/divide/ui/windows.py (EditorView.set_debug_marks, EditorView.render_line) at
+# 0505ed5a5cdcd2dcbaa035cfb711a845dad25e77 (that code is the same as at ecad7e0); changes: a click on a line
+# number toggles its breakpoint.
 """The editor: a Textual ``TextArea`` with Python (and other) highlighting, in a Turbo Vision window.
 
 ``EditorWindow`` owns one file: the text it was read with (``saved_text``),
@@ -104,6 +107,8 @@ class CodeEditor(TextArea, TVViewMixin):
             self.register_theme(theme)
         self.apply_palette()
         self.change_rows: dict[int, str] = {}  # git: the rows changed since the last commit (add, mod, del)
+        self.breakpoint_rows: set[int] = set()  # the debugger's breakpoints (0-based rows)
+        self.execution_row: int | None = None  # the row the debugged program is about to run
         self.diagnostics: list = []  # the language server's (turbodoo.services.lsp.ServerDiagnostic)
         self._diagnostic_spans: dict[int, list[tuple[int, int, str]]] = {}  # row -> (byte start, end, style)
         self._popup: CompletionPopup | None = None
@@ -429,9 +434,18 @@ class CodeEditor(TextArea, TVViewMixin):
 
     def on_click(self, event: events.Click) -> None:
         """Ctrl+click goes to the definition, after the click has placed the cursor (where the terminal
-        reports the Ctrl key with the mouse: F12 always does the same)."""
+        reports the Ctrl key with the mouse: F12 always does the same). A click on a line number toggles
+        the line's breakpoint (Ctrl+F8 does the same at the cursor)."""
         if event.ctrl and self.intelligent and hasattr(self.app, "lsp_go_to_definition"):
             self.call_after_refresh(self.app.lsp_go_to_definition, self)
+        elif (self.language == "python" and self.show_line_numbers and 0 <= event.x < self.gutter_width
+              and hasattr(self.app, "toggle_breakpoint_at")):
+            # a click on a line's number sets (or removes) its breakpoint
+            try:
+                row = self.wrapped_document._offset_to_line_info[event.y + self.scroll_offset.y][0]
+            except (IndexError, TypeError, ValueError):
+                return
+            self.app.toggle_breakpoint_at(self, row)
 
     def set_change_marks(self, rows: dict[int, str]) -> None:
         """git's marks in the gutter: the line number on green (added), brown (changed) or
@@ -440,9 +454,16 @@ class CodeEditor(TextArea, TVViewMixin):
             self.change_rows = rows
             self.refresh()
 
+    def set_debug_marks(self, breakpoints: set[int], execution: int | None) -> None:
+        """The debugger's bars: the breakpoints' rows in red, the row about to run in cyan (0-based rows)."""
+        if breakpoints != self.breakpoint_rows or execution != self.execution_row:
+            self.breakpoint_rows = set(breakpoints)
+            self.execution_row = execution
+            self.refresh()
+
     def render_line(self, y: int) -> Strip:
         strip = super().render_line(y)
-        if not self.change_rows:
+        if not self.breakpoint_rows and self.execution_row is None and not self.change_rows:
             return strip
         try:
             row, section = self.wrapped_document._offset_to_line_info[y + self.scroll_offset.y]
@@ -450,19 +471,36 @@ class CodeEditor(TextArea, TVViewMixin):
             return strip
         palette = themes.current()
         change = self.change_rows.get(row) if section == 0 and self.show_line_numbers else None
-        if change is None or not self.gutter_width:
+        if change is not None and self.gutter_width:
+            gutter = self.gutter_width
+            mark = palette.style(f"diff-{change}", f"diff-{change}-bg")
+            number = strip.crop(0, gutter - 1)
+            number = Strip(list(Segment.apply_style(list(number), post_style=mark)), number.cell_length)
+            strip = Strip.join([number, strip.crop(gutter - 1, strip.cell_length)])
+        if row == self.execution_row:
+            style = palette.style("execution", "execution-bg")
+        elif row in self.breakpoint_rows:
+            style = palette.style("breakpoint", "breakpoint-bg")
+        else:
+            style = None
+        if palette.marks and section == 0 and self.gutter_width:
+            # hue told these apart: a mark in the margin's last cell tells them on a monochrome theme
+            glyph = ("►" if row == self.execution_row else "■" if row in self.breakpoint_rows
+                     else MARGIN_MARKS.get(change) if change is not None else None)
+            if glyph is not None:
+                gutter = self.gutter_width
+                cell = palette.style("editor-gutter" if style is None else "execution" if row == self.execution_row
+                                     else "breakpoint",
+                                     None if style is None else "execution-bg" if row == self.execution_row
+                                     else "breakpoint-bg", bold=True)
+                strip = Strip.join([strip.crop(0, gutter - 1), Strip([Segment(glyph, cell)], 1),
+                                    strip.crop(gutter, strip.cell_length)])
+        if style is None or not self.gutter_width:
             return strip
         gutter = self.gutter_width
-        mark = palette.style(f"diff-{change}", f"diff-{change}-bg")
-        number = strip.crop(0, gutter - 1)
-        number = Strip(list(Segment.apply_style(list(number), post_style=mark)), number.cell_length)
-        strip = Strip.join([number, strip.crop(gutter - 1, strip.cell_length)])
-        if palette.marks and (glyph := MARGIN_MARKS.get(change)) is not None:
-            # hue told these apart: a mark in the margin's last cell tells them on a monochrome theme
-            cell = palette.style("editor-gutter", None, bold=True)
-            strip = Strip.join([strip.crop(0, gutter - 1), Strip([Segment(glyph, cell)], 1),
-                                strip.crop(gutter, strip.cell_length)])
-        return strip
+        code = strip.crop(gutter, strip.cell_length)
+        code = Strip(list(Segment.apply_style(list(code), post_style=style)), code.cell_length)
+        return Strip.join([strip.crop(0, gutter), code])
 
     def reveal_cursor(self) -> None:
         """The cursor in view with its line in the middle, and sideways only as far as needed."""

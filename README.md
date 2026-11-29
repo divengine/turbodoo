@@ -30,7 +30,8 @@ python -m venv .venv
 `pipx install .` and `uv tool install .` work as well.
 
 Python intelligence needs [basedpyright](https://docs.basedpyright.com), the
-language server, which brings its own Node.js. Install Turbodoo with it:
+language server, which brings its own Node.js; the debugger needs
+[debugpy](https://github.com/microsoft/debugpy). Install Turbodoo with both:
 
 ```sh
 .venv/bin/pip install ".[python]"     # or: uv tool install ".[python]"
@@ -38,7 +39,9 @@ language server, which brings its own Node.js. Install Turbodoo with it:
 
 or install `basedpyright` into the project's own virtual environment. Any
 `basedpyright-langserver` or `pyright-langserver` on the `PATH` works too.
-Without one, Turbodoo works as before and says how to install it.
+Without one, Turbodoo works as before and says how to install it. debugpy
+runs from Turbodoo's own environment and debugs programs of any Python 3.8+
+interpreter: the program's environment needs nothing installed.
 
 ## Use
 
@@ -68,7 +71,8 @@ turbodoo ~/src/my-addons --python ~/venvs/odoo19 --odoo ~/src/odoo \
 - `--addons`: a folder of custom addons; repeat it for more.
 
 No database, no running Odoo and no connection are needed: the language
-server only reads the files.
+server only reads the files. Only the debugger's Odoo server (below) starts
+Odoo, on a database you name.
 
 The desktop has the **Explorer** at the left, the **editors** in the middle
 and the **Outline** of the active Python file at the right.
@@ -134,6 +138,33 @@ and the **Outline** of the active Python file at the right.
   `int` is expected. `self.env["model"]` is a bare `BaseModel` to the
   server: its fields and methods from other addons are not known. The server
   starts with the first Python file and stops with Turbodoo.
+- **Debugger** (through debugpy and the Debug Adapter Protocol): **Ctrl+F8**
+  or a click on a line number sets or removes a breakpoint (red bar).
+  **Ctrl+F9** runs the active Python file with the configured interpreter
+  until a breakpoint, and goes on from one; **F7** traces into, **F8** steps
+  over (both start the program stopped on its first line when it is not
+  running yet), **Shift+F8** steps out; **Run > Pause** stops a running
+  program where it is. The line about to run is the cyan bar. While stopped,
+  the **Call stack** (Enter shows a call and its variables) and **Variables**
+  windows (Locals unfolded; Enter unfolds an object, a list or a dict) take
+  the Outline's place, and **Output** shows what the program prints, stderr
+  and an uncaught exception's traceback included (Enter on a `File "…", line
+  N` line goes there). **Ctrl+F2** (program reset) ends the program, **Run >
+  Restart** starts it again. **Run > Program and arguments** debugs another
+  file, with arguments and a working directory. The program never gets the
+  terminal: it reads end-of-file from its standard input, so it cannot stop
+  for a prompt. Exiting Turbodoo ends it too.
+- **Odoo server under the debugger**: **Run > Odoo server** asks for the
+  database (Turbodoo never chooses one), an optional configuration file and
+  more arguments (`--http-port=8097 -u my_module`...), then shows the whole
+  command and starts only on **Start**:
+  `python odoo-bin [-c FILE] --addons-path=<custom>,<enterprise>,<community>/addons
+  -d DB --db-filter=^DB$ ...` in the Community checkout, with the interpreter,
+  Community, Enterprise and addon folders of **Options > Python and Odoo**.
+  A password on the command line is refused (it belongs in the configuration
+  file or `~/.pgpass`), and the confirmation notes when `~/.odoorc` or a
+  remote `--db_host` applies. Set breakpoints in your addons, open a page or
+  call a route, and Odoo stops there.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
@@ -155,6 +186,11 @@ and the **Outline** of the active Python file at the right.
 | Ctrl+F1 | Search > Symbol information |
 | Alt+Left | Search > Go back |
 | Ctrl+Space | complete the name under the cursor |
+| Ctrl+F9 | Run > Run (debug to the next breakpoint; go on from one) |
+| F7, F8, Shift+F8 | Run > Trace into, Step over, Step out |
+| Ctrl+F2 | Run > Program reset (end the program being debugged) |
+| Ctrl+F8, a click on a line number | Run > Toggle breakpoint |
+| Ctrl+F3 | Run > Call stack |
 | Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | undo, redo, cut, copy, paste, select all |
 | Ctrl+B, Alt+L | Window > Explorer, Window > Outline |
 | Alt+G | the Git menu: Changes, Commit, History, Diff of the file, File history |
@@ -186,6 +222,12 @@ and the **Outline** of the active Python file at the right.
 ![An undefined name underlined, its message in the status line, and Window > Problems](docs/images/lsp-problems.png)
 
 ![Options > Python and Odoo](docs/images/lsp-setup.png)
+
+![Stopped at a breakpoint: the cyan bar, the call stack, a variable unfolded, the output so far](docs/images/debug-script.png)
+
+![Run > Odoo server: the target, the one database and the whole command, before it starts](docs/images/debug-odoo-confirm.png)
+
+![Odoo stopped in a custom addon's route: the call stack through Odoo's HTTP layer, the recordset in Variables, Odoo's log in Output](docs/images/debug-odoo.png)
 
 Exit codes are stable:
 
