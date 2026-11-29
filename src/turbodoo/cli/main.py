@@ -62,6 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
                          help=_("colour theme (default: the one chosen in Options > Colors, else turbo-pascal)"))
     tui_cmd.add_argument("--colors", choices=DEPTHS,
                          help=_("colour depth (default: what the terminal says it supports)"))
+    python = tui_cmd.add_argument_group(_("Python and Odoo (for the language server; also Options > Python and Odoo)"))
+    python.add_argument("--python", type=Path, metavar="PATH",
+                        help=_("the Python interpreter, or its virtual environment (default: the folder's .venv)"))
+    python.add_argument("--odoo", type=Path, metavar="DIR", help=_("the Odoo Community checkout (holds odoo/ and addons/)"))
+    python.add_argument("--enterprise", type=Path, metavar="DIR", help=_("the Odoo Enterprise addons folder"))
+    python.add_argument("--addons", type=Path, metavar="DIR", action="append", default=[],
+                        help=_("a folder of custom addons (repeat it for more)"))
     return parser
 
 
@@ -74,7 +81,21 @@ def run_about(as_json: bool, out: TextIO) -> int:
     return EXIT_OK
 
 
-def run_tui(err: TextIO, path: Path | None = None, palette: str | None = None, colors: str | None = None) -> int:
+def python_setup(args: argparse.Namespace):
+    """The Python setup the options give (absolute paths), and what is wrong with it."""
+    from turbodoo.services.lsp import PythonSetup  # not at module level: pygls is loaded only for the TUI
+
+    def absolute(path: Path | None) -> Path | None:
+        return path.expanduser().absolute() if path is not None else None
+
+    setup = PythonSetup(absolute(getattr(args, "python", None)), absolute(getattr(args, "odoo", None)),
+                        absolute(getattr(args, "enterprise", None)),
+                        tuple(absolute(p) for p in getattr(args, "addons", None) or ()))
+    return setup, setup.problems()
+
+
+def run_tui(err: TextIO, path: Path | None = None, palette: str | None = None, colors: str | None = None,
+            setup=None) -> int:
     if path is not None and not path.exists():
         err.write(_("turbodoo: {path}: no such file or folder").format(path=path) + "\n")
         return EXIT_USAGE
@@ -83,7 +104,7 @@ def run_tui(err: TextIO, path: Path | None = None, palette: str | None = None, c
         return EXIT_FAILURE
     from turbodoo.tui.app import run  # imported here: Textual is loaded only for the TUI
 
-    return run(path, palette=palette, colors=colors)
+    return run(path, palette=palette, colors=colors, python=setup)
 
 
 def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: TextIO | None = None) -> int:
@@ -101,7 +122,13 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     try:
         if args.command == "about":
             return run_about(args.json, out)
-        return run_tui(err, getattr(args, "path", None), getattr(args, "palette", None), getattr(args, "colors", None))
+        setup, problems = python_setup(args)
+        if problems:
+            for problem in problems:
+                err.write(f"turbodoo: {problem}\n")
+            return EXIT_USAGE
+        return run_tui(err, getattr(args, "path", None), getattr(args, "palette", None), getattr(args, "colors", None),
+                       setup=setup)
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
 

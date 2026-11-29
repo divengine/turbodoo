@@ -7,10 +7,12 @@ drop-down menus, dialogs, and a status line that always shows the next key.
 Turbodoo is at an early stage. Its first feature is an **IDE for Odoo
 addons**: open a folder, browse and manage its files, unfold a Python file
 into its models, fields and methods, edit with syntax highlighting, find and
-replace in a file or across the folder, and save. Its desktop (themes,
-dialogs, Explorer, search) is adapted from
+replace in a file or across the folder, work with Git, and get Python
+completion, navigation, references and diagnostics from a language server
+that reads your Odoo source. Its desktop (themes, dialogs, Explorer, search,
+Git, the language-server client) is adapted from
 [Divide](https://github.com/divengine/divide). More arrives in small, reviewed
-increments: language-server navigation and completion next, then debugging. The design is in
+increments: debugging next. The design is in
 [docs/architecture/reuse-study.md](docs/architecture/reuse-study.md).
 
 ![The desktop: Explorer with an Odoo model unfolded, the editor, the Outline and Find in files](docs/images/desktop.png)
@@ -27,6 +29,17 @@ python -m venv .venv
 
 `pipx install .` and `uv tool install .` work as well.
 
+Python intelligence needs [basedpyright](https://docs.basedpyright.com), the
+language server, which brings its own Node.js. Install Turbodoo with it:
+
+```sh
+.venv/bin/pip install ".[python]"     # or: uv tool install ".[python]"
+```
+
+or install `basedpyright` into the project's own virtual environment. Any
+`basedpyright-langserver` or `pyright-langserver` on the `PATH` works too.
+Without one, Turbodoo works as before and says how to install it.
+
 ## Use
 
 ```sh
@@ -38,6 +51,24 @@ turbodoo about --json    # the same, as JSON
 turbodoo --version
 turbodoo --help
 ```
+
+To resolve `from odoo import ...` and `odoo.addons.<name>` against real
+source, tell Turbodoo where it is, on the command line or in **Options >
+Python and Odoo** (for the session):
+
+```sh
+turbodoo ~/src/my-addons --python ~/venvs/odoo19 --odoo ~/src/odoo \
+    --enterprise ~/src/enterprise --addons ~/src/my-addons --addons ~/src/oca-web
+```
+
+- `--python`: the interpreter, or its virtual environment (default: the
+  folder's `.venv`, else the active one).
+- `--odoo`: the Odoo Community checkout, the folder with `odoo/` and `addons/`.
+- `--enterprise`: the Enterprise addons folder.
+- `--addons`: a folder of custom addons; repeat it for more.
+
+No database, no running Odoo and no connection are needed: the language
+server only reads the files.
 
 The desktop has the **Explorer** at the left, the **editors** in the middle
 and the **Outline** of the active Python file at the right.
@@ -84,6 +115,25 @@ and the **Outline** of the active Python file at the right.
   read again in the background after saves, after every Git action and every
   few seconds. This first slice never discards changes, amends, switches,
   merges or deletes branches, stashes, or talks to a remote.
+- **Python intelligence** (through basedpyright): completions open as you
+  type (Ctrl+Space asks), with the documentation of the selected one beside
+  the list, and a call's signature over the line. **F12** (or **Ctrl+click**,
+  where the terminal reports Ctrl with the mouse) goes to a definition, also
+  into the configured Odoo source; **Alt+Left** comes back. **Shift+F12**
+  lists the references, **Ctrl+F1** shows what the server knows about a name.
+  Errors and warnings are underlined, the one under the cursor is in the status
+  line, and **Window > Problems** lists them. `odoo.addons.<name>` resolves
+  into Community, Enterprise and the custom folders (the first folder that has
+  an addon wins, as in `addons_path`). Odoo's ORM is dynamic, so one check
+  is off: attribute access (a model's fields come from every addon that
+  inherits it). Type errors stay visible: wrong arguments, assignments, return
+  types, operators, `None` where a value is needed. Only four Odoo idioms the
+  analyser misreads are left out: `fields.Selection([...])` (Odoo 19's untyped
+  `SENTINEL` default), `_inherit = "model"` as a string, `records.mapped(...)`
+  passed on as a list, and an empty field's `False` passed where a `str` or an
+  `int` is expected. `self.env["model"]` is a bare `BaseModel` to the
+  server: its fields and methods from other addons are not known. The server
+  starts with the first Python file and stops with Turbodoo.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
@@ -100,6 +150,11 @@ and the **Outline** of the active Python file at the right.
 | Ctrl+F, Ctrl+R, Ctrl+L | Search > Find, Replace, Search again (in the Explorer, Ctrl+R refreshes) |
 | Shift+F2 | Search > Find in files (also Ctrl+Shift+F) |
 | Ctrl+G | Search > Go to line |
+| F12, Ctrl+click | Search > Go to definition |
+| Shift+F12 | Search > Find references |
+| Ctrl+F1 | Search > Symbol information |
+| Alt+Left | Search > Go back |
+| Ctrl+Space | complete the name under the cursor |
 | Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | undo, redo, cut, copy, paste, select all |
 | Ctrl+B, Alt+L | Window > Explorer, Window > Outline |
 | Alt+G | the Git menu: Changes, Commit, History, Diff of the file, File history |
@@ -119,6 +174,18 @@ and the **Outline** of the active Python file at the right.
 ![Git > Changes: staged, changed and untracked files, the diff side by side](docs/images/git-changes.png)
 
 ![Git > History: the commits, the focused one's details](docs/images/git-history.png)
+
+![Completion in a custom model: Odoo's field classes, with the documentation from the Odoo source](docs/images/lsp-completion.png)
+
+![F12 on models.Model: the definition in Odoo Community's odoo/orm/models.py](docs/images/lsp-definition.png)
+
+![Shift+F12: the references to a field](docs/images/lsp-references.png)
+
+![Ctrl+F1 on a field type: its signature and documentation](docs/images/lsp-hover.png)
+
+![An undefined name underlined, its message in the status line, and Window > Problems](docs/images/lsp-problems.png)
+
+![Options > Python and Odoo](docs/images/lsp-setup.png)
 
 Exit codes are stable:
 
