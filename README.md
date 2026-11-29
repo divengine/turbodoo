@@ -161,10 +161,20 @@ and the **Outline** of the active Python file at the right.
   `python odoo-bin [-c FILE] --addons-path=<custom>,<enterprise>,<community>/addons
   -d DB --db-filter=^DB$ ...` in the Community checkout, with the interpreter,
   Community, Enterprise and addon folders of **Options > Python and Odoo**.
-  A password on the command line is refused (it belongs in the configuration
-  file or `~/.pgpass`), and the confirmation notes when `~/.odoorc` or a
-  remote `--db_host` applies. Set breakpoints in your addons, open a page or
-  call a route, and Odoo stops there.
+  The extra arguments may not carry a password (`-w`, `--db_password`: it
+  belongs in the configuration file or `~/.pgpass`) nor replace the database,
+  the configuration file or the addons path (`-d`, `--db-filter`, `-c`,
+  `--addons-path`, `-s`), in any form Odoo accepts: `-dprod`, `--datab=prod`,
+  `-sdprod`... The confirmation shows the database's name, the configuration
+  file Odoo will read (`-c`, else `$ODOO_RC`, else `~/.odoorc`) and the
+  database server, found as Odoo finds it: `--db_host`, then `PGHOST`, then
+  the file's `db_host`, then `PGHOSTADDR` and PostgreSQL's local socket. When
+  that cannot be known (an unreadable file, `PGSERVICE`) the server is shown
+  as **unverified**; a server that is not this computer is shown as
+  **REMOTE**, with a warning, and Enter then cancels: starting needs the
+  button that names the server. No password is ever read or shown. Set
+  breakpoints in your addons, open a page or call a route, and Odoo stops
+  there.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,

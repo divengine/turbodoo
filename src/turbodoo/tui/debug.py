@@ -306,19 +306,26 @@ class StartBox(MessageBox):
             event.prevent_default()  # not MessageBox's: its letters press buttons
 
 
-def confirm_start(target: Target) -> MessageBox:
-    """What starts, before it starts: the target, the interpreter, where, and the whole command line."""
+def confirm_start(target: Target, server: dbg.DatabaseServer | None = None) -> MessageBox:
+    """What starts, before it starts: the target, the database's name and server, the configuration, the
+    interpreter, where, and the whole command line. A remote database server is started only on purpose: Cancel
+    is the default button and the other one says where it goes."""
     lines = [_("Target: {title}").format(title=target.title)]
     if target.database:
-        lines.append(_("Database: {name} (only this one: -d and --db-filter)").format(name=target.database))
+        lines += [_("Database name: {name} (-d and --db-filter: only this name)").format(name=target.database),
+                  _("Database server: {server}").format(server=server.shown if server else _("unverified")),
+                  _("Configuration: {config}").format(config=server.config if server else _("unverified"))]
     lines += [_("Python: {path}").format(path=target.python),
               _("Working directory: {path}").format(path=target.directory),
               "", _("Command:"), target.shown]
-    warnings = dbg.odoo_warnings(target) if target.odoo else []
+    warnings = dbg.odoo_warnings(server) if server is not None else []
     if warnings:
-        lines += ["", *(_("Note: {text}").format(text=w) for w in warnings)]
-    return StartBox(_("Start the debugger"), "\n".join(lines),
-                    [(_("~S~tart"), CM_START, "start"), (_("Cancel"), Command.CANCEL, "cancel")], width=84)
+        lines += ["", *(_("WARNING: {text}").format(text=w) for w in warnings)]
+    buttons = [(_("~S~tart"), CM_START, "start"), (_("Cancel"), Command.CANCEL, "cancel")]
+    if server is not None and server.state == "remote":
+        buttons = [(_("Cancel"), Command.CANCEL, "cancel"),
+                   (_("Start on {host}").format(host=server.host[:24]), CM_START, "start")]
+    return StartBox(_("Start the debugger"), "\n".join(lines), buttons, width=84)
 
 
 def _ended_text(session: DebugSession) -> str:
@@ -494,7 +501,8 @@ class DebugMixin:
         if target is None:
             return False
         if target.odoo and not confirmed:
-            if await self.run_dialog(confirm_start(target)) != CM_START:  # type: ignore[attr-defined]
+            box = confirm_start(target, dbg.database_server(target))
+            if await self.run_dialog(box) != CM_START:  # type: ignore[attr-defined]
                 return False
         if dbg.find_adapter() is None:
             await self.run_dialog(information(_("Debug"), dbg.INSTALL))  # type: ignore[attr-defined]

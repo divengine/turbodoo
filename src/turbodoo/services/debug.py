@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import configparser
 import importlib.util
 import os
 import re
@@ -42,8 +43,22 @@ REPLY_TIMEOUT = 15.0  # seconds an answer of the adapter may take
 START_TIMEOUT = 60.0  # seconds until the program runs (an Odoo server imports a lot under the debugger)
 OUTPUT_LINES = 5000  # the program's last lines kept
 _DATABASE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
-# Odoo's options that carry a password: they go in the configuration file (or ~/.pgpass), never here.
-_SECRET_OPTIONS = ("-w", "--db_password", "--db-password")
+# Odoo's options (odoo/tools/config.py, Odoo 19) the extra arguments may not give: a password (it belongs in the
+# configuration file or ~/.pgpass, never in the process's arguments), and what the dialog's own fields and
+# Options > Python and Odoo decide. Odoo parses with optparse, which also takes a short option's value attached
+# (-dproduction), short options in a cluster (-sdproduction), --name=value and any unambiguous prefix of a long
+# name (--datab=production); _overrides() sees through all of these.
+_FORBIDDEN = {
+    "db_password": ("w", _("Put the database password in the configuration file or in ~/.pgpass, not on the "
+                           "command line.")),
+    "database": ("d", _("The database goes in its own field.")),
+    "db-filter": ("", _("The database goes in its own field: Turbodoo sets --db-filter to it alone.")),
+    "config": ("c", _("The configuration file goes in its own field.")),
+    "addons-path": ("", _("The addons path comes from Options > Python and Odoo.")),
+    "save": ("s", _("-s/--save would write Odoo's configuration file: not from the debugger.")),
+}
+_SHORT_WITH_VALUE = set("ciuPDptdrw")  # Odoo 19's short options that take a value (only -s does not)
+_LOCAL_HOSTS = ("", "localhost", "127.0.0.1", "::1")
 
 
 _debuggees: set[int] = set()  # the programs being debugged: they end with Turbodoo (see _kill_debuggees)
@@ -84,6 +99,7 @@ class Target:
     cwd: Path | None = None
     database: str | None = None  # an Odoo server's one database
     odoo: bool = False
+    config: Path | None = None  # an Odoo server's -c file
 
     @property
     def argv(self) -> list[str]:
@@ -140,11 +156,9 @@ def odoo_target(setup: PythonSetup, database: str, *, config: Path | None = None
     if not _DATABASE.match(database):
         raise ValueError(_("{name} is not a database name.").format(name=database))
     for arg in args:
-        if arg.split("=", 1)[0] in _SECRET_OPTIONS:
-            raise ValueError(_("Put the database password in the configuration file or in ~/.pgpass, not on the "
-                               "command line."))
-        if arg.split("=", 1)[0] in ("-d", "--database", "--db-filter"):
-            raise ValueError(_("The database goes in its own field."))
+        refused = _overrides(arg)
+        if refused is not None:
+            raise ValueError(refused)
     if config is not None and not config.is_file():
         raise ValueError(_("{path} is not a file.").format(path=config))
     addons = [str(root) for root in setup.addon_roots() if root != setup.community / "odoo" / "addons"]
@@ -152,27 +166,126 @@ def odoo_target(setup: PythonSetup, database: str, *, config: Path | None = None
             f"--addons-path={','.join(addons)}", "-d", database, f"--db-filter=^{re.escape(database)}$",
             *args]
     return Target(python=python, program=setup.community / "odoo-bin", args=tuple(argv),
-                  cwd=cwd or setup.community, database=database, odoo=True)
+                  cwd=cwd or setup.community, database=database, odoo=True, config=config)
 
 
-def odoo_warnings(target: Target) -> list[str]:
-    """What the user should know before this Odoo server starts."""
-    warnings = []
-    args = list(target.args)
-    if "-c" not in args:
-        rc = os.environ.get("ODOO_RC") or str(Path.home() / ".odoorc")
-        if Path(rc).is_file():
-            warnings.append(_("Odoo also reads {path}: its settings apply.").format(path=rc))
+def _overrides(arg: str) -> str | None:
+    """Why ``arg`` may not be given (it sets a password, the database, the configuration file, the addons path, or
+    saves the configuration), else None. Strict on purpose: a value that merely looks like one of these options
+    (``-i -dx``) is refused too."""
+    if arg.startswith("--"):
+        name = arg[2:].split("=", 1)[0]
+        for option, (_short, why) in _FORBIDDEN.items():
+            if name and option.startswith(name):  # optparse takes any unambiguous prefix of a long option
+                return why
+        return None
+    if arg.startswith("-") and len(arg) > 1:
+        for char in arg[1:]:  # a cluster: flags, then at most one option whose value is the rest
+            found = next((why for _option, (short, why) in _FORBIDDEN.items() if short == char), None)
+            if found is not None:
+                return found
+            if char in _SHORT_WITH_VALUE or not char.isalpha():
+                break
+    return None
+
+
+def _cli_value(args: tuple[str, ...], option: str) -> str | None:
+    """The value the last ``--option`` (or an unambiguous prefix of at least 4 letters) gives, else None."""
+    found = None
     for i, arg in enumerate(args):
-        if arg.startswith("--db_host="):
-            host = arg.split("=", 1)[1]
-        elif arg == "--db_host" and i + 1 < len(args):
-            host = args[i + 1]
-        else:
+        if not arg.startswith("--"):
             continue
-        if host not in ("localhost", "127.0.0.1", "::1"):
-            warnings.append(_("--db_host {host} is not this computer.").format(host=host))
-    return warnings
+        name, equals, value = arg[2:].partition("=")
+        if len(name) >= 4 and option.startswith(name):
+            found = value if equals else (args[i + 1] if i + 1 < len(args) else "")
+    return found
+
+
+@dataclass(frozen=True)
+class DatabaseServer:
+    """Where an Odoo server's PostgreSQL is, as far as can be known before it starts (no password is read)."""
+
+    config: str  # the configuration file Odoo reads, and why
+    host: str | None  # None: not known
+    port: str | None
+    source: str  # where the host comes from
+    state: str  # "local", "remote" or "unverified"
+    note: str = ""
+
+    @property
+    def shown(self) -> str:
+        if self.state == "unverified":
+            return _("unverified ({note})").format(note=self.note)
+        where = self.host or _("this computer (PostgreSQL's default socket)")
+        port = f":{self.port}" if self.port else ""
+        kind = _("local") if self.state == "local" else _("REMOTE")
+        return f"{where}{port} · {kind} · {self.source}"
+
+
+def _is_local(host: str) -> bool:
+    parts = [h.strip() for h in host.split(",")]  # libpq takes a list of hosts
+    return all(h in _LOCAL_HOSTS or h.startswith(("/", "@", "127.")) for h in parts)  # a socket folder is local
+
+
+def _unset(value: str | None) -> bool:
+    return value is None or value.strip() in ("", "False", "None")
+
+
+def database_server(target: Target, env: dict | None = None, home: Path | None = None) -> DatabaseServer:
+    """The PostgreSQL server ``target`` will reach, in Odoo 19's order: the command line, then the environment
+    (PGHOST, PGPORT), then the configuration file (-c, else $ODOO_RC, else ~/.odoorc; on Windows odoo.conf
+    beside odoo-bin), then libpq's defaults (PGHOSTADDR, PGSERVICE, the local socket). Only ``db_host`` and
+    ``db_port`` are read from the file; when the file cannot be read, or libpq may be sent elsewhere, the host is
+    unverified."""
+    env = os.environ if env is None else env
+    home = home or Path.home()
+    if target.config is not None:
+        config, origin = target.config, "-c"
+    elif env.get("ODOO_RC"):
+        config, origin = Path(env["ODOO_RC"]).expanduser(), "ODOO_RC"
+    elif sys.platform == "win32":
+        config, origin = target.program.parent / "odoo.conf", _("beside odoo-bin")
+    else:
+        config, origin = home / ".odoorc", _("default")
+    exists = config.is_file()
+    shown = f"{config} ({origin})" if exists else _("none ({path} does not exist)").format(path=config)
+    file_host = file_port = None
+    if exists:
+        parser = configparser.RawConfigParser()
+        try:
+            parser.read(config, encoding="utf-8")
+        except (configparser.Error, OSError, UnicodeError) as exc:
+            return DatabaseServer(shown, None, None, "", "unverified",
+                                  _("{path} cannot be read: {error}").format(path=config, error=type(exc).__name__))
+        if parser.has_section("options"):
+            file_host = parser.get("options", "db_host", fallback=None)
+            file_port = parser.get("options", "db_port", fallback=None)
+    port = next((v for v in (_cli_value(target.args, "db_port"), env.get("PGPORT"), file_port) if not _unset(v)), None)
+    for value, source in ((_cli_value(target.args, "db_host"), "--db_host"), (env.get("PGHOST"), "PGHOST"),
+                          (file_host, _("db_host in {path}").format(path=config.name))):
+        if not _unset(value):
+            host, origin = value.strip(), source
+            break
+    else:
+        host, origin = "", _("no db_host anywhere")
+    address = env.get("PGHOSTADDR")
+    if not _unset(address):  # libpq connects to it whatever the host's name
+        host, origin = address.strip(), "PGHOSTADDR"
+    elif not host and env.get("PGSERVICE"):
+        return DatabaseServer(shown, None, port, "PGSERVICE", "unverified",
+                              _("PGSERVICE={name}: its service file decides the host").format(name=env["PGSERVICE"]))
+    return DatabaseServer(shown, host, port, origin, "local" if _is_local(host) else "remote")
+
+
+def odoo_warnings(server: DatabaseServer) -> list[str]:
+    """What the user should know about where this Odoo server's database is."""
+    if server.state == "remote":
+        return [_("The database server {host} is not this computer: a database with this name there may hold "
+                  "real data. Start only if it is a development server.").format(host=server.host)]
+    if server.state == "unverified":
+        return [_("Turbodoo could not tell which database server Odoo will use: make sure it is a development "
+                  "one.")]
+    return []
 
 
 def find_adapter() -> list[str] | None:

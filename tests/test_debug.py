@@ -62,10 +62,24 @@ def test_messages_are_framed_whole_and_the_odoo_target_names_one_database(tmp_pa
     setup = PythonSetup(Path(sys.executable), community, None, (custom,))
     with pytest.raises(ValueError, match="never chooses"):
         odoo_target(setup, "  ")
-    with pytest.raises(ValueError, match="password"):
-        odoo_target(setup, "dev", args=["--db_password=secret"])
-    with pytest.raises(ValueError, match="own field"):
-        odoo_target(setup, "dev", args=["-d", "production"])
+    # every form Odoo 19's optparse takes (checked against its parser): attached, clustered, =, abbreviated
+    refused = {
+        "password": [["-wsecret"], ["-w", "secret"], ["--db_password=secret"], ["--db_password", "secret"],
+                     ["--db_pass=secret"], ["-rodoo", "-wsecret"]],
+        "database goes": [["-dproduction"], ["-d", "production"], ["--database=production"], ["--datab=production"],
+                          ["--db-filter=.*"], ["--db-f=.*"], ["-i", "-dproduction"]],
+        "configuration file goes": [["-c", "/etc/odoo.conf"], ["-c/etc/odoo.conf"], ["--config=/etc/odoo.conf"],
+                                    ["--conf", "/etc/odoo.conf"]],
+        "addons path": [["--addons-path=/srv/addons"], ["--addons=/srv/addons"]],
+        "save": [["-s"], ["-sdproduction"], ["--save"]],
+    }
+    for why, cases in refused.items():
+        for args in cases:
+            with pytest.raises(ValueError, match=why):
+                odoo_target(setup, "dev", args=args)
+    for args in (["-u", "sale"], ["-p8097"], ["--http-port=8097"], ["--dev", "xml"], ["--data-dir=/tmp/d"],
+                 ["--db_host=localhost"], ["--db_port=5433"], ["-r", "odoo"], ["--db-template=template1"]):
+        odoo_target(setup, "dev", args=args)  # accepted
     target = odoo_target(setup, "dev_19", args=["--http-port=8097"])
     assert target.program == community / "odoo-bin" and target.directory == community
     assert target.args == (f"--addons-path={custom},{community / 'addons'}", "-d", "dev_19",
@@ -170,3 +184,42 @@ async def test_the_editor_sets_a_breakpoint_and_the_debugger_stops_steps_and_res
         output = next(w for w in app.windows() if isinstance(w, OutputWindow))
         await wait_for(pilot, lambda: output.items and "program reset" in output.items[-1].text, what="the output")
         assert output.items[0].text.startswith("$ ")
+
+
+def test_the_database_server_is_reported_from_odoo_s_sources_and_unknown_is_unverified(tmp_path: Path):
+    community = tmp_path / "odoo"
+    (community / "addons").mkdir(parents=True)
+    (community / "odoo-bin").write_text("")
+    setup = PythonSetup(Path(sys.executable), community)
+    home = tmp_path / "home"
+    home.mkdir()
+    conf = tmp_path / "dev.conf"
+    conf.write_text("[options]\ndb_host = db.example.com\ndb_port = 5433\ndb_password = s3cret\n")
+
+    def server(env=None, *, config=None, args=()):
+        return dbg.database_server(odoo_target(setup, "dev", config=config, args=list(args)), env or {}, home)
+
+    local = server()  # no configuration, no environment: libpq's own socket
+    assert local.state == "local" and local.host == "" and "does not exist" in local.config
+    remote = server(config=conf)
+    assert (remote.state, remote.host, remote.port, remote.source) == ("remote", "db.example.com", "5433",
+                                                                      "db_host in dev.conf")
+    assert "-c" in remote.config and "s3cret" not in remote.shown + remote.config + " ".join(dbg.odoo_warnings(remote))
+    assert server({"PGHOST": "localhost"}, config=conf).state == "local"  # Odoo: the environment before the file
+    assert server({"PGHOST": "localhost"}, config=conf, args=["--db_host=pg.internal"]).source == "--db_host"
+    assert server({"ODOO_RC": str(conf)}).host == "db.example.com"
+    rc = community / "odoo.conf" if sys.platform == "win32" else home / ".odoorc"  # Odoo's default file
+    rc.write_text("[options]\ndb_host = False\n")
+    assert server().state == "local" and rc.name in server().config
+    assert server({"PGSERVICE": "prod"}).state == "unverified"
+    assert server({"PGHOSTADDR": "10.0.0.5"}).state == "remote"
+    rc.write_text("db_host = nowhere\n")  # no [options] header: Odoo itself would fail on it
+    broken = server()
+    assert broken.state == "unverified" and broken.host is None and "unverified" in broken.shown
+
+    from turbodoo.tui.debug import CM_START, confirm_start
+
+    target = odoo_target(setup, "dev", config=conf)
+    box = confirm_start(target, dbg.database_server(target, {}, home))
+    assert "REMOTE" in box._text and "WARNING" in box._text and "s3cret" not in box._text
+    assert box._buttons[0][1] != CM_START  # Enter cancels; starting there needs the other button
