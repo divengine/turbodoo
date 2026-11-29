@@ -4,7 +4,7 @@
 # _free_number, action_window, _initial_query, search_dialog, search, _replace, _select_in),
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
-# no Div, PHP, debugger, web or MCP features.
+# the Python debugger of turbodoo.tui.debug; no Div, PHP, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -22,6 +22,11 @@ F12, Ctrl+click    Search > Go to definition (Python, through the language serve
 Shift+F12          Search > Find references
 Ctrl+F1            Search > Symbol information (the server's hover)
 Alt+Left           Search > Go back (to where Go to definition or a reference was taken)
+Ctrl+F9            Run > Run: debug the program (debugpy) to the next breakpoint
+F7, F8, Shift+F8   Run > Trace into, Step over, Step out (F7 / F8 start the program stopped on its first line)
+Ctrl+F2            Run > Program reset (end the program being debugged)
+Ctrl+F8            Run > Toggle breakpoint (also a click on the line number)
+Ctrl+F3            Run > Call stack
 Ctrl+Space         complete the name under the cursor (the list also opens by itself as you type)
 F5, F6, Shift+F6   Window > Zoom, Next, Previous; Alt+1..9 the window of that number
 Ctrl+B, Alt+L      Window > Explorer, Outline
@@ -31,7 +36,8 @@ Alt+X              exit (asking about unsaved changes)
 =================  =====================================================
 
 The desktop has the Explorer at the left, the editors in the middle (Find in
-files' results below them) and the Outline at the right. Every command goes
+files' results and the debugger's Output below them) and the Outline at the right (while debugging, the
+Call stack and Variables over it). Every command goes
 through ``run_command``. While a dialog is open it owns the keyboard.
 """
 
@@ -88,6 +94,26 @@ from turbodoo.tui.editor import EditorWindow
 from turbodoo.tui.explorer import TREE_HINT, ExplorerWindow
 from turbodoo.tui.explorer_ops import ExplorerMixin
 from turbodoo.tui.findfiles import FindInFilesMixin, FindResultsWindow
+from turbodoo.tui.debug import (
+    CM_BREAKPOINT,
+    CM_CALL_STACK,
+    CM_CLEAR_BREAKPOINTS,
+    CM_ODOO,
+    CM_OUTPUT,
+    CM_PAUSE,
+    CM_PROGRAM,
+    CM_RESET,
+    CM_RESTART,
+    CM_RUN,
+    CM_STEP_INTO,
+    CM_STEP_OUT,
+    CM_STEP_OVER,
+    CM_VARIABLES,
+    DEBUG_COMMANDS,
+    CallStackWindow,
+    DebugMixin,
+    VariablesWindow,
+)
 from turbodoo.services.lsp import PythonSetup
 from turbodoo.tui.lsp import (
     CM_LSP_BACK,
@@ -127,7 +153,8 @@ COMMANDS: dict[str, int] = {
     "FIND": CM_FIND, "REPLACE": CM_REPLACE, "FIND_AGAIN": CM_FIND_AGAIN, "FIND_IN_FILES": CM_FIND_IN_FILES,
     "GOTO_LINE": CM_GOTO_LINE, "EXPLORER": CM_EXPLORER, "OUTLINE": CM_OUTLINE, "NEXT": Command.NEXT,
     "PREV": Command.PREV, "ZOOM": Command.ZOOM, "DEFINITION": CM_LSP_DEFINITION, "REFERENCES": CM_LSP_REFERENCES,
-    "HOVER": CM_LSP_HOVER, "BACK": CM_LSP_BACK,
+    "HOVER": CM_LSP_HOVER, "BACK": CM_LSP_BACK, "RUN": CM_RUN, "STEP_INTO": CM_STEP_INTO, "STEP_OVER": CM_STEP_OVER,
+    "STEP_OUT": CM_STEP_OUT, "RESET": CM_RESET, "BREAKPOINT": CM_BREAKPOINT, "CALL_STACK": CM_CALL_STACK,
 }
 EXPLORER_WIDTH, OUTLINE_WIDTH, RESULTS_HEIGHT = ExplorerWindow.WIDTH, 36, 9
 
@@ -167,7 +194,7 @@ class WelcomeWindow(Window):
                          id="welcome-keys", markup=False)
 
 
-class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, Application):
+class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -204,6 +231,13 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         Binding("shift+f12", "command('REFERENCES')", "Find references", show=False, priority=True),
         Binding("ctrl+f1", "command('HOVER')", "Symbol information", show=False, priority=True),
         Binding("alt+left", "command('BACK')", "Go back", show=False, priority=True),
+        Binding("ctrl+f9", "command('RUN')", "Run", show=False, priority=True),
+        Binding("f7", "command('STEP_INTO')", "Trace into", show=False, priority=True),
+        Binding("f8", "command('STEP_OVER')", "Step over", show=False, priority=True),
+        Binding("shift+f8", "command('STEP_OUT')", "Step out", show=False, priority=True),
+        Binding("ctrl+f2", "command('RESET')", "Program reset", show=False, priority=True),
+        Binding("ctrl+f8", "command('BREAKPOINT')", "Toggle breakpoint", show=False, priority=True),
+        Binding("ctrl+f3", "command('CALL_STACK')", "Call stack", show=False, priority=True),
     ] + [Binding(f"alt+{n}", f"window({n})", show=False) for n in range(1, 10)]
 
     def __init__(self, path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
@@ -231,6 +265,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self.editor_layout = "stack"  # stack (the default), tile or cascade: Window > Tile, Cascade
         self._outline_timer = None
         self._lsp_init(python)
+        self._debug_init()
 
     # ------------------------------------------------------------ the shell
     def watch_theme(self, name: str) -> None:
@@ -285,6 +320,24 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("Find refere~n~ces"), CM_LSP_REFERENCES, "Shift+F12"),
                     MenuItem(_("Symbol ~i~nformation"), CM_LSP_HOVER, "Ctrl+F1"),
                     MenuItem(_("Go ~b~ack"), CM_LSP_BACK, "Alt+Left")),
+            SubMenu(_("~R~un"),
+                    MenuItem(_("~R~un"), CM_RUN, "Ctrl+F9"),
+                    MenuItem(_("~T~race into"), CM_STEP_INTO, "F7"),
+                    MenuItem(_("~S~tep over"), CM_STEP_OVER, "F8"),
+                    MenuItem(_("Step o~u~t"), CM_STEP_OUT, "Shift+F8"),
+                    MenuItem(_("~P~ause"), CM_PAUSE),
+                    MenuItem(_("Program res~e~t"), CM_RESET, "Ctrl+F2"),
+                    MenuItem(_("Rest~a~rt"), CM_RESTART),
+                    Separator(),
+                    MenuItem(_("Toggle ~b~reakpoint"), CM_BREAKPOINT, "Ctrl+F8"),
+                    MenuItem(_("~C~lear all breakpoints"), CM_CLEAR_BREAKPOINTS),
+                    Separator(),
+                    MenuItem(_("Program and ar~g~uments..."), CM_PROGRAM),
+                    MenuItem(_("~O~doo server..."), CM_ODOO),
+                    Separator(),
+                    MenuItem(_("Call stac~k~"), CM_CALL_STACK, "Ctrl+F3"),
+                    MenuItem(_("~V~ariables"), CM_VARIABLES),
+                    MenuItem(_("Output"), CM_OUTPUT)),
             SubMenu(_("~G~it"),
                     MenuItem(_("~C~hanges"), CM_GIT_CHANGES),
                     MenuItem(_("C~o~mmit..."), CM_GIT_COMMIT),
@@ -360,8 +413,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             status.set_hint(TREE_HINT)
         elif isinstance(active, OutlineWindow):
             status.set_hint(OutlineWindow.HINT)
-        elif isinstance(active, LocationsWindow) and getattr(active, "HINT", None):
-            status.set_hint(type(active).HINT)
+        elif isinstance(active, (LocationsWindow, CallStackWindow, VariablesWindow)) and getattr(active, "HINT", None):
+            status.set_hint(self.debug_hint() or type(active).HINT)
         elif isinstance(active, (_GitWindow, DiffWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
@@ -370,7 +423,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             language = active.editor.language or _("text")
             branch = f" · git {self.git_state.branch or '?'}" if self.git_state is not None else ""
             problem = active.editor.diagnostic_at(*active.editor.cursor_location) if active.editor.diagnostics else None
-            if problem is not None:
+            if self.debug_hint():
+                status.set_hint(self.debug_hint())
+            elif problem is not None:
                 status.set_hint(f"{problem.severity}: {' '.join(problem.message.split())}")
             else:
                 status.set_hint(f"{language} · {shown_path(active.path)}{branch}")
@@ -460,14 +515,19 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         width = self.desktop.size.width or self.size.width or 100
         height = self.desktop.size.height or max(self.size.height - 2, 10)
         explorer = EXPLORER_WIDTH if self.explorer() is not None and width >= 70 else 0
-        outline = OUTLINE_WIDTH if self.outline() is not None and width - explorer >= 70 else 0
+        side = self.outline() is not None or bool(self.debug_windows())
+        outline = OUTLINE_WIDTH if side and width - explorer >= 70 else 0
         middle = max(20, width - explorer - outline)
         bottom = any(isinstance(w, LocationsWindow) for w in self.windows()) or self.git_log() is not None
         results = RESULTS_HEIGHT if bottom and height >= 20 else 0
         return {"explorer": Region(0, 0, explorer or EXPLORER_WIDTH, height),
                 "editor": Region(explorer, 0, middle, height - results),
                 "results": Region(explorer, height - (results or RESULTS_HEIGHT), middle, results or RESULTS_HEIGHT),
-                "outline": Region(width - (outline or OUTLINE_WIDTH), 0, outline or OUTLINE_WIDTH, height)}
+                "outline": Region(width - (outline or OUTLINE_WIDTH), 0, outline or OUTLINE_WIDTH, height),
+                # the debugger's: Call stack over Variables, where the Outline is
+                "stack": Region(width - (outline or OUTLINE_WIDTH), 0, outline or OUTLINE_WIDTH, max(5, height // 3)),
+                "variables": Region(width - (outline or OUTLINE_WIDTH), max(5, height // 3), outline or OUTLINE_WIDTH,
+                                    height - max(5, height // 3))}
 
     @staticmethod
     def _place(window: Window, region: Region) -> None:
@@ -486,6 +546,10 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                 self._place(window, regions["explorer"])
             elif isinstance(window, OutlineWindow):
                 self._place(window, regions["outline"])
+            elif isinstance(window, CallStackWindow):
+                self._place(window, regions["stack"])
+            elif isinstance(window, VariablesWindow):
+                self._place(window, regions["variables"])
             elif isinstance(window, (LocationsWindow, GitLogWindow)):
                 self._place(window, regions["results"])
             elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow)) and self.editor_layout == "stack":
@@ -690,6 +754,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             self.layout_windows()
             self.refresh_git_state()  # its gutter marks
             self.lsp_changed(window)  # the language server learns of it (and starts with the first one)
+            self.refresh_debug_marks()  # its breakpoints (and the debugger's bar, when it stopped there)
             outline = self.outline()
             if outline is not None:
                 outline.load(window)
@@ -918,6 +983,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                 if not await self.close_editor(each):
                     return
             await self.lsp_stop()
+            await self.debug_quit()
             self.exit(0)
         elif command == Command.MENU:
             if isinstance(self.menu_bar, DropMenuBar):
@@ -978,6 +1044,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.git_command(command)
         elif command in LSP_COMMANDS:
             await self.lsp_command(command, info)
+        elif command in DEBUG_COMMANDS:
+            await self.debug_command(command, info)
         elif command == Command.NEXT:
             self._cycle(forward=True)
         elif command == Command.PREV:
