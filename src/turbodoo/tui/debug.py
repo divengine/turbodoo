@@ -308,8 +308,8 @@ class StartBox(MessageBox):
 
 def confirm_start(target: Target, server: dbg.DatabaseServer | None = None) -> MessageBox:
     """What starts, before it starts: the target, the database's name and server, the configuration, the
-    interpreter, where, and the whole command line. A remote database server is started only on purpose: Cancel
-    is the default button and the other one says where it goes."""
+    interpreter, where, and the whole command line. An Odoo server whose database server is remote or unverified
+    starts only on purpose: Cancel is the default button, and the other one says where it goes (or "anyway")."""
     lines = [_("Target: {title}").format(title=target.title)]
     if target.database:
         lines += [_("Database name: {name} (-d and --db-filter: only this name)").format(name=target.database),
@@ -322,9 +322,10 @@ def confirm_start(target: Target, server: dbg.DatabaseServer | None = None) -> M
     if warnings:
         lines += ["", *(_("WARNING: {text}").format(text=w) for w in warnings)]
     buttons = [(_("~S~tart"), CM_START, "start"), (_("Cancel"), Command.CANCEL, "cancel")]
-    if server is not None and server.state == "remote":
-        buttons = [(_("Cancel"), Command.CANCEL, "cancel"),
-                   (_("Start on {host}").format(host=server.host[:24]), CM_START, "start")]
+    if target.odoo and (server is None or server.state != "local"):  # Enter cancels: Start only on purpose
+        start = (_("Start on {host}").format(host=(server.host or "?")[:24]) if server is not None
+                 and server.state == "remote" else _("Start anyway"))
+        buttons = [(_("Cancel"), Command.CANCEL, "cancel"), (start, CM_START, "start")]
     return StartBox(_("Start the debugger"), "\n".join(lines), buttons, width=84)
 
 

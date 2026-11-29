@@ -23,6 +23,7 @@ import asyncio
 import atexit
 import configparser
 import importlib.util
+import ipaddress
 import os
 import re
 import shutil
@@ -58,7 +59,6 @@ _FORBIDDEN = {
     "save": ("s", _("-s/--save would write Odoo's configuration file: not from the debugger.")),
 }
 _SHORT_WITH_VALUE = set("ciuPDptdrw")  # Odoo 19's short options that take a value (only -s does not)
-_LOCAL_HOSTS = ("", "localhost", "127.0.0.1", "::1")
 
 
 _debuggees: set[int] = set()  # the programs being debugged: they end with Turbodoo (see _kill_debuggees)
@@ -223,8 +223,19 @@ class DatabaseServer:
 
 
 def _is_local(host: str) -> bool:
-    parts = [h.strip() for h in host.split(",")]  # libpq takes a list of hosts
-    return all(h in _LOCAL_HOSTS or h.startswith(("/", "@", "127.")) for h in parts)  # a socket folder is local
+    """Every host of ``host`` (libpq takes a list) is this computer: the default socket, ``localhost``, a socket
+    folder (``/...``) or abstract socket (``@...``), or a numeric loopback address (127.0.0.0/8, ::1). Any other
+    name is not known to be local, ``127.example.com`` included."""
+    for part in (h.strip() for h in host.split(",")):
+        if part in ("", "localhost") or part.startswith(("/", "@")):
+            continue
+        try:
+            if ipaddress.ip_address(part.strip("[]")).is_loopback:
+                continue
+        except ValueError:
+            pass
+        return False
+    return True
 
 
 def _unset(value: str | None) -> bool:

@@ -223,3 +223,13 @@ def test_the_database_server_is_reported_from_odoo_s_sources_and_unknown_is_unve
     box = confirm_start(target, dbg.database_server(target, {}, home))
     assert "REMOTE" in box._text and "WARNING" in box._text and "s3cret" not in box._text
     assert box._buttons[0][1] != CM_START  # Enter cancels; starting there needs the other button
+    unverified = confirm_start(target, broken)
+    assert "unverified" in unverified._text and unverified._buttons[0][1] != CM_START  # Enter cancels here too
+    assert confirm_start(target, local)._buttons[0][1] == CM_START  # a local server: Enter starts
+
+    # loopback is decided by the address, not by how a name begins
+    rc.unlink()  # the malformed file above would make every host unverified
+    for host in ("", "localhost", "127.0.0.1", "127.1.2.3", "::1", "/var/run/postgresql", "@pg", "localhost,::1"):
+        assert server({"PGHOST": host}).state == "local", host
+    for host in ("127.attacker.example", "127.0.0.1.nip.io", "db.example.com", "10.0.0.5", "localhost,10.0.0.5"):
+        assert server({"PGHOST": host}).state == "remote", host
