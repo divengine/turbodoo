@@ -190,9 +190,14 @@ async def test_f12_alt_left_references_and_problems_in_the_editor(odoo: PythonSe
         await wait_for(pilot, lambda: any(isinstance(w, ReferencesWindow) and len(w.items) == 4 for w in app.windows()),
                        timeout=30, what="the references")
 
+        # the References list takes the focus a moment after it shows: the keys must go to the editor
+        await pilot.pause(0.2)
+        app.raise_window(window)
         window.editor.focus()
+        await wait_for(pilot, lambda: window.editor.has_focus, what="the editor's focus")
         window.editor.go_to(10, 0)  # the module's end: code after a return is unreachable, so not checked
         await pilot.press("enter", *"x = undefined_name")
+        await wait_for(pilot, lambda: "x = undefined_name" in window.editor.text, what="the typed line")
         await wait_for(pilot, lambda: any("undefined_name" in d.message for d in window.editor.diagnostics),
                        timeout=30, what="the diagnostic")
         app.show_problems()
