@@ -4,16 +4,15 @@
 operations**, in the spirit of the Borland IDEs: overlapping windows,
 drop-down menus, dialogs, and a status line that always shows the next key.
 
-Turbodoo is at an early stage. Its first feature is an **IDE for Odoo
-addons**: open a folder, browse and manage its files, unfold a Python file
-into its models, fields and methods, edit with syntax highlighting, find and
-replace in a file or across the folder, work with Git, and get Python
-completion, navigation, references and diagnostics from a language server
-that reads your Odoo source. Its desktop (themes, dialogs, Explorer, search,
-Git, the language-server client) is adapted from
-[Divide](https://github.com/divengine/divide). More arrives in small, reviewed
-increments: debugging next. The design is in
-[docs/architecture/reuse-study.md](docs/architecture/reuse-study.md).
+Turbodoo is an independent IDE for Odoo development, at an early stage. Open
+a folder of addons, browse and manage its files, unfold a Python file into its
+models, fields and methods, edit with syntax highlighting, and find and replace
+in a file or across the folder. You can also work with Git, get Python
+completion, navigation, references and diagnostics from a language server that
+reads your Odoo source, and debug Python scripts or a local Odoo server with
+breakpoints, steps, the call stack and variables. File > New Odoo module
+generates a new Odoo 19 or 20 module after a preview. New features arrive in
+small, reviewed increments.
 
 ![The desktop: Explorer with an Odoo model unfolded, the editor, the Outline and Find in files](docs/images/desktop.png)
 
@@ -189,6 +188,9 @@ and the **Outline** of the active Python file at the right.
   written outside the chosen folder, a module folder that already holds
   anything is never written into, and a file that appears between the preview and
   Generate stops it: what that generation had written is removed again.
+  The initial model is a new model (`_name`), not an extension of an existing
+  one (`_inherit`). Its generated access rights give internal users
+  (`base.group_user`) create, read, write and delete; narrow them as needed.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
