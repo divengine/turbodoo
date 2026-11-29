@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Adapted from divengine/divide, src/divide/ui/windows.py (ProjectTree: FileEntry, MemberEntry, the Request and
 # Drop messages, the file-operation keys, the clipboard, drag and drop, the local menu by mouse, reveal,
-# reload_node, the file marks; ProjectWindow), ecad7e0b70df57a09eba89454430cb8191ffa5a5;
+# reload_node, the file marks, set_git and _git_mark; ProjectWindow), ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Python files unfold into the symbols of turbodoo.core.pysymbols (Odoo models, fields, methods)
-# instead of Divide's outlines; no git marks or folder watching (Ctrl+R refreshes); Turbodoo's hidden names.
+# instead of Divide's outlines; no folder watching (Ctrl+R refreshes); Turbodoo's hidden names.
 """Explorer: the folder the user opened, as a tree; a Python file unfolds into its symbols.
 
 - Enter (or a double click) on a file opens it; on a folder, opens or closes it.
@@ -149,6 +149,10 @@ class ExplorerTree(FilteredTree, DirectoryTree, TVViewMixin):
         self._drop = None  # the folder node it would go into
         self._swallow_click = False  # the click that ends a drag opens nothing
         self._reveals = 0
+        # git (turbodoo.tui.git): a changed file's letter, the folders holding changes, what git ignores
+        self.git_files: dict[Path, str] = {}
+        self.git_folders: set[Path] = set()
+        self.git_ignored: set[Path] = set()
 
     def on_mount(self) -> None:
         self.app.theme_changed_signal.subscribe(self, lambda _theme: self._repaint())
@@ -175,7 +179,29 @@ class ExplorerTree(FilteredTree, DirectoryTree, TVViewMixin):
                 text.stylize(Style(dim=True))  # cut: it goes where Ctrl+V says
             if node is self._drop:
                 text.stylize(Style(reverse=True))  # where a drag would drop it
+            if self.git_files or self.git_folders or self.git_ignored:
+                self._git_mark(text, node, data.path, style)
         return text
+
+    def set_git(self, files: dict[Path, str], folders: set[Path], ignored: set[Path]) -> None:
+        """What git says of the files (``turbodoo.services.git.marks``): drawn beside their names."""
+        if (files, folders, ignored) != (self.git_files, self.git_folders, self.git_ignored):
+            self.git_files, self.git_folders, self.git_ignored = files, folders, ignored
+            self._repaint()
+
+    def _git_mark(self, text: Text, node, path: Path, style: Style) -> None:
+        """M, A, ?... after a changed file's name, • after a folder that holds changes; what git ignores, dimmed."""
+        from turbodoo.tui.git import CODES
+
+        bar = style if self.cursor_node is node else Style()
+        palette = themes.current()
+        code = self.git_files.get(path)
+        if code is not None:
+            text.append(f" {code}", Style(color=palette.hex(CODES.get(code, "white")), bold=True) + bar)
+        elif path in self.git_folders:
+            text.append(" •", Style(color=palette.hex(CODES["M"]), bold=True) + bar)
+        elif path in self.git_ignored or any(p in self.git_ignored for p in path.parents):
+            text.stylize(Style(dim=True))
 
     def _label(self, node, base_style, style):
         data = node.data
