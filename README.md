@@ -175,6 +175,20 @@ and the **Outline** of the active Python file at the right.
   button that names the server. No password is ever read or shown. Set
   breakpoints in your addons, open a page or call a route, and Odoo stops
   there.
+- **New Odoo module** (**File > New Odoo module**): choose the addons folder,
+  Odoo 19 or 20, the technical and display names, the dependencies, the
+  author and, optionally, a first model with its description. **Preview**
+  shows every file and its text; **Generate** writes them and opens the
+  model and its views in editors, with the module in the Explorer. The files
+  are ordinary Odoo source: `__manifest__.py`, `__init__.py`,
+  `models/__init__.py`, the model, its access rights and, if chosen,
+  `views/<model>_views.xml` with list, form and search views, an action and
+  menus. Odoo 19 gets `security/ir.model.access.csv`; Odoo 20, which replaced
+  `ir.model.access` with `ir.access`, gets `security/ir.access.csv`. Both use
+  `<list>` views. The same choices always produce the same files. Nothing is
+  written outside the chosen folder, a module folder that already holds
+  anything is never written into, and a file that appears between the preview and
+  Generate stops it: what that generation had written is removed again.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
@@ -238,6 +252,10 @@ and the **Outline** of the active Python file at the right.
 ![Run > Odoo server: the target, the one database and the whole command, before it starts](docs/images/debug-odoo-confirm.png)
 
 ![Odoo stopped in a custom addon's route: the call stack through Odoo's HTTP layer, the recordset in Variables, Odoo's log in Output](docs/images/debug-odoo.png)
+
+![File > New Odoo module: the addons folder, the Odoo series, the names, the dependencies and a first model](docs/images/new-module-wizard.png)
+
+![The preview: every file of the module and its text, before anything is written](docs/images/new-module-preview.png)
 
 Exit codes are stable:
 
