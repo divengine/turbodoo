@@ -11,7 +11,8 @@ in a file or across the folder. You can also work with Git, get Python
 completion, navigation, references and diagnostics from a language server that
 reads your Odoo source, and debug Python scripts or a local Odoo server with
 breakpoints, steps, the call stack and variables. File > New Odoo module
-generates a new Odoo 19 or 20 module after a preview. New features arrive in
+generates a new Odoo 19 or 20 module after a preview, and Add model and Add
+fields extend an existing one after showing the diff. New features arrive in
 small, reviewed increments.
 
 ![The desktop: Explorer with an Odoo model unfolded, the editor, the Outline and Find in files](docs/images/desktop.png)
@@ -191,6 +192,30 @@ and the **Outline** of the active Python file at the right.
   The initial model is a new model (`_name`), not an extension of an existing
   one (`_inherit`). Its generated access rights give internal users
   (`base.group_user`) create, read, write and delete; narrow them as needed.
+- **Add model to module** (**File** menu, or the Explorer's local menu on a
+  module): a new model (`_name`) or an extension (`_inherit`; **Models...**
+  lists the models of the module's dependencies when their folders are
+  found, otherwise type the name). It creates `models/<model>.py`, appends
+  its import to `models/__init__.py`, and for a new model appends the access
+  row (Odoo 19 `ir.model.access.csv`, Odoo 20 `ir.access.csv`, the series
+  read from the manifest's version, else chosen) and, optionally, views, an
+  action and a menu under the module's top menu; the manifest's `data` gets
+  the new files.
+- **Add fields** (**File** menu, or the local menu on a model's file or
+  class): Char, Text, Integer, Float, Boolean, Date, Datetime, Selection,
+  Many2one, One2many (with its inverse), Many2many, related, and computed
+  with an `@api.depends` method stub. They go after the class's last field;
+  optionally also after the last field of the model's form and list view
+  when the module has exactly one of each (otherwise the preview says they
+  were left alone).
+- Both show every change as a **unified diff** before **Apply**. Edits are
+  minimal (a line appended, an entry inserted, lines after a located field),
+  computed from the files' text and parsed again (`ast`, ElementTree, CSV,
+  `literal_eval` for the manifest). A file that cannot be edited exactly,
+  such as a manifest whose `data` is not a literal list, is refused with the
+  reason. Apply writes only if every file is still byte-identical to the
+  preview (hash check) and the edited ones are saved atomically; a file with
+  unsaved changes in an editor stops it, and open editors show the new text.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
