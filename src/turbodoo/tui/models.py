@@ -38,7 +38,7 @@ from turbodoo.tui import themes
 from turbodoo.tui.filter import Filtered, FilteredTree
 from turbodoo.tui.windows import _TVWindow
 
-CM_MODELS = Command.USER + 400
+CM_MODELS = Command.USER + 440
 MAX_ROWS = 400  # rows under one node (a model's fields, a module's models): the rest is summed up
 
 

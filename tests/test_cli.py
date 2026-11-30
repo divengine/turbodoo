@@ -77,7 +77,7 @@ def test_a_path_opens_the_tui_on_it(monkeypatch, tmp_path):
 def test_the_tuis_options_work_without_its_name(monkeypatch, tmp_path):
     """``turbodoo --python PY PATH`` is ``turbodoo tui --python PY PATH`` (RT-002 found it refused)."""
     called = []
-    monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None, setup=None:
+    monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None, setup=None, **_:
                         called.append((path, setup.python)) or cli.EXIT_OK)
     assert run("--python", sys.executable, str(tmp_path))[0] == cli.EXIT_OK
     assert called == [(tmp_path, Path(sys.executable).absolute())]
