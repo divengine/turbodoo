@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_library_book_form_extra" model="ir.ui.view">
+        <field name="name">library.book.form.extra</field>
+        <field name="model">library.book</field>
+        <field name="inherit_id" ref="library_web.view_library_book_form"/>
+        <field name="arch" type="xml">
+            <field name="pages" position="after">
+                <field name="author_id" groups="base.group_user"/>
+            </field>
+        </field>
+    </record>
+
+    <template id="book_page_extra" inherit_id="library_web.book_page" name="Book page, extra">
+        <xpath expr="." position="inside">
+            <t t-call="library_web.book_card"/>
+        </xpath>
+    </template>
+
+    <menuitem id="menu_library_extra" name="More" parent="library_web.menu_library_root"
+              action="library_web.action_library_book"/>
+</odoo>

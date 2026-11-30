@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="library_web.BookDashboard">
+        <div class="o_library_dashboard">
+            <h2>Books: <t t-esc="total"/></h2>
+            <ul>
+                <li t-foreach="state.books" t-as="book" t-key="book.id">
+                    <t t-call="library_web.BookLine"/>
+                </li>
+            </ul>
+        </div>
+    </t>
+
+    <t t-name="library_web.BookLine">
+        <span class="o_library_line" t-esc="book.name"/>
+    </t>
+</templates>

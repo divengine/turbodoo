@@ -18,7 +18,7 @@ Ctrl+F, Ctrl+R     Search > Find, Replace (in the Explorer, Ctrl+R refreshes)
 Ctrl+L             Search > Search again
 Shift+F2           Search > Find in files (also Ctrl+Shift+F)
 Ctrl+G             Search > Go to line
-F12, Ctrl+click    Search > Go to definition (Python, through the language server)
+F12, Ctrl+click    Search > Go to definition (Python; Odoo references in XML, JS, manifests)
 Shift+F12          Search > Find references
 Ctrl+F1            Search > Symbol information (the server's hover)
 Alt+Left           Search > Go back (to where Go to definition or a reference was taken)

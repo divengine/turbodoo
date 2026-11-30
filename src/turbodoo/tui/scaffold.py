@@ -209,7 +209,7 @@ class PreviewDialog(Dialog):
         if not 0 <= index < len(self.files):
             return
         item = self.files[index]
-        self.view.language = language_for(Path(item.path))
+        self.view.language = self.view.usable_language(language_for(Path(item.path)))
         self.view.load_text(item.text)
         self.view.scroll_home(animate=False)
 

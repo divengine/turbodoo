@@ -38,6 +38,7 @@ from textual_vision.group import TVViewMixin
 
 from turbodoo.core.pysymbols import ICONS, Symbol
 from turbodoo.core.pysymbols import outline as python_outline
+from turbodoo.core.websymbols import ICONS as WEB_ICONS
 from turbodoo.i18n import _
 from turbodoo.services.files import FileProblem, read_source
 from turbodoo.tui import icons as icons_mod
@@ -49,7 +50,12 @@ HIDDEN_NAMES = {".git", ".hg", ".svn", "__pycache__", ".venv", "venv", "node_mod
                 ".mypy_cache", ".ruff_cache", ".idea", ".tox", ".eggs"}
 HIDDEN_SUFFIXES = (".pyc", ".pyo", ".swp", ".egg-info")
 KIND_SLOTS = {"model": "lightcyan", "transient": "lightcyan", "abstract": "lightcyan", "class": "lightcyan",
-              "method": "yellow", "function": "yellow", "field": "lightgreen", "attribute": "lightmagenta"}
+              "method": "yellow", "function": "yellow", "field": "lightgreen", "attribute": "lightmagenta",
+              # XML, JavaScript and stylesheets (turbodoo.core.websymbols)
+              "record": "lightcyan", "view": "lightcyan", "action": "yellow", "menu": "lightgreen",
+              "template": "lightcyan", "component": "lightcyan", "registry": "lightmagenta", "patch": "lightcyan",
+              "selector": "lightcyan", "variable": "lightgreen", "mixin": "yellow", "at-rule": "lightmagenta"}
+ICONS = {**ICONS, **WEB_ICONS}
 TREE_HINT = _("Ins new file · F7 folder · F2 rename · Del delete · Alt+F10 menu")
 
 

@@ -79,7 +79,7 @@ _tok("keyword", "keyword", "keyword.function", "keyword.return", "keyword.operat
      "preproc", "toml.type", "heading", "markup.heading", **B)
 _tok("markup", "tag", "markup")
 _tok("name", "tag.attribute", "attribute", "property", "css.property", "yaml.field", "field", "label",
-     "function", "function.builtin", "method", "constructor", "json.label")
+     "function", "function.builtin", "function.method", "method", "constructor", "json.label")
 _tok("builtin", "function.call", "method.call")
 _tok("string", "string", "string.special", "string.special.symbol", "text.literal", "markup.raw", "inline_code")
 _tok("comment", "string.documentation", italic=True)

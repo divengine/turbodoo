@@ -75,7 +75,7 @@ server only reads the files. Only the debugger's Odoo server (below) starts
 Odoo, on a database you name.
 
 The desktop has the **Explorer** at the left, the **editors** in the middle
-and the **Outline** of the active Python file at the right.
+and the **Outline** of the active file at the right.
 
 - **Explorer**: Enter (or a double click) opens a file, or opens and closes a
   folder. Right, Space or a click on `►` unfolds a folder, or a Python file
@@ -88,11 +88,26 @@ and the **Outline** of the active Python file at the right.
   click the local menu (also *Move to...*); drag a file onto a folder to move
   it. Open editors follow a renamed or moved file. Nothing is created, moved
   or deleted outside the open folder.
-- **Editor**: Python highlighting (XML, JavaScript, CSS and others too),
-  indentation kept on Enter, undo and redo. The bottom border shows `*` for
-  unsaved changes and the line and column, Borland style.
+- **Editor**: highlighting for Python, XML, HTML, JavaScript, CSS, SCSS and
+  others, with QWeb's `<t>` and `t-*` directives marked in XML and HTML (SCSS
+  uses the CSS grammar: its `$variables` are coloured, its syntax is not
+  flagged as errors), indentation kept on Enter, undo and redo. The bottom
+  border shows `*` for unsaved changes and the line and column, Borland style.
 - **Outline**: the active file's symbols, redone as you type and following
-  the cursor. Enter or a double click goes to the declaration.
+  the cursor. Enter or a double click goes to the declaration. Python: models,
+  fields, methods. XML: `R` records with their model, `V` views with the view
+  they inherit, `X` actions, `U` menus, `T` templates (`<template>` and
+  `t-name`). JavaScript: `O` OWL components with their `static template`,
+  classes, methods, functions, `P` patches, `+` registry additions. CSS and
+  SCSS: `S` selectors, `$` variables, `@` mixins and at-rules.
+- **Odoo references** (F12 or Ctrl+click in XML, HTML and JavaScript; F12 on
+  a manifest's file lists): an `inherit_id`, `ref`, `parent`, `action`,
+  `groups`, `t-call`, `t-inherit` or a component's `static template` goes to
+  its declaration; a manifest's `data` or `assets` entry opens its file, and a
+  glob lists the files it matches. Modules are looked up in the open folder
+  and the configured Odoo roots; what is not there is said in a message,
+  never guessed. Alt+Left comes back. The demo addons in
+  `tests/fixtures/addons` (`turbodoo tests/fixtures/addons`) show all of it.
 - **Search**: Find and Replace in the file (case, whole words, regular
   expressions, direction, origin, prompt on replace, change all), and **Find
   in files** across the folder (git's file list when it is a repository; at
