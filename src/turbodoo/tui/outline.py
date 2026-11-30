@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Adapted from divengine/divide, src/divide/ui/outline.py (OutlineTree, OutlineWindow, the folded paths
 # kept across edits, the debounced redo of OutlineMixin.follow_outline), ecad7e0b70df57a09eba89454430cb8191ffa5a5;
-# changes: Python symbols from turbodoo.core.pysymbols instead of Divide's per-language outlines; no list
-# filter or palettes; the bar follows the editor's cursor; a syntax error keeps the last good outline.
-"""Window > Outline: the classes, models, fields and methods of the active Python file, to jump to.
+# changes: Python symbols from turbodoo.core.pysymbols, and XML, JavaScript and CSS ones from
+# turbodoo.core.websymbols, instead of Divide's per-language outlines; no list filter or palettes; the bar
+# follows the editor's cursor; a syntax error keeps the last good outline.
+"""Window > Outline: the symbols of the active file, to jump to: a Python file's classes, models, fields and
+methods; an XML file's records, views, actions, menus and templates; a JavaScript file's classes, OWL components,
+functions and registry additions; a stylesheet's selectors and variables.
 
 Enter (or a double click) goes to the symbol in its editor. Right / Left /
 Space fold and unfold. The tree follows the active editor and its edits
@@ -23,7 +26,7 @@ from textual_vision.constants import OptionFlag
 from textual_vision.group import TVViewMixin
 
 from turbodoo.core.pysymbols import Symbol, innermost
-from turbodoo.core.pysymbols import outline as python_outline
+from turbodoo.core.websymbols import outline_for
 from turbodoo.i18n import _
 from turbodoo.tui.editor import EditorWindow
 from turbodoo.tui.explorer import symbol_text
@@ -147,10 +150,10 @@ class OutlineWindow(_TVWindow):
         keep = _path(tree.cursor_node) if tree.cursor_node is not None else ()
         same = source is not None and source is self.source
         self.source = source
-        is_python = source is not None and source.path.suffix == ".py"
         self.text = source.editor.text if source is not None else None
-        if is_python:
-            result = python_outline(self.text or "")
+        result = outline_for(source.path.name, self.text or "") if source is not None else None
+        has_outline = result is not None  # Python, XML, JavaScript, CSS or SCSS
+        if result is not None:
             self.error = result.error
             if result.error is None or not same:  # a syntax error while typing keeps the last good tree
                 self.symbols = result.symbols
@@ -163,10 +166,11 @@ class OutlineWindow(_TVWindow):
         tree.clear()
         if source is None:
             tree.root.add_leaf(_("(no file open)"))
-        elif not is_python:
-            tree.root.add_leaf(_("(an outline is shown for Python files)"))
+        elif not has_outline:
+            tree.root.add_leaf(_("(an outline is shown for Python, XML, JavaScript and CSS files)"))
         elif not self.symbols:
-            tree.root.add_leaf(self.error or _("(no classes or functions)"))
+            tree.root.add_leaf(self.error or (_("(no classes or functions)") if source.path.suffix == ".py"
+                                              else _("(no symbols)")))
         else:
             self._add(tree.root, self.symbols, ())
         tree._tree_lines  # noqa: B018 - the lines are rebuilt lazily: node.line is -1 until then
@@ -181,7 +185,10 @@ class OutlineWindow(_TVWindow):
         title = _("Outline: {name}").format(name=name) if name else _("Outline")
         if len(title) > 26:  # the frame keeps room for its icons
             title = name if len(name) <= 26 else name[:23] + "..."
-        self.title = f"{title} (syntax error, {self.error})" if self.error else title
+        problem = self.error
+        if problem is not None and not problem.startswith("too large"):
+            problem = f"syntax error, {problem}"
+        self.title = f"{title} ({problem})" if problem else title
 
     def _add(self, parent: TreeNode, symbols: list[Symbol], path: tuple[str, ...]) -> None:
         for symbol in symbols:
