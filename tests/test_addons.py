@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -141,6 +142,8 @@ def test_one_addon_bounds_and_folders_that_cannot_be_read(tmp_path: Path):
     assert [a.path for a in scan(root, Bounds(max_depth=1)).addons] == [
         "broken", "evil", "incomplete", "library", "listy", "mail"]
     assert read_addon(root / "not_an_addon") is None
+    if sys.platform == "win32":  # chmod cannot take a folder's read right away on Windows
+        return
     if os.geteuid() == 0:
         pytest.skip("root reads every folder")
     locked = root / "locked"
