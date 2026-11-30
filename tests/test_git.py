@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import wait_for
+from helpers import dialog_ready, wait_for
 from turbodoo.services import git
 from turbodoo.tui.app import TurbodooApp
 from turbodoo.tui.dialogs import DialogScreen
@@ -95,7 +95,7 @@ async def test_save_marks_the_explorer_then_stage_and_commit_from_the_windows(re
         await wait_for(pilot, lambda: "M " in sh(repo, "status", "--porcelain")[:2], timeout=15, what="staged")
 
         await pilot.press("ctrl+k")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen)
+        await wait_for(pilot, lambda: dialog_ready(app)
                        and isinstance(app.screen.dialog, CommitDialog), what="the commit dialog")
         await pilot.press("escape")  # Esc in the message cancels
         await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="the dialog to close")
@@ -103,7 +103,7 @@ async def test_save_marks_the_explorer_then_stage_and_commit_from_the_windows(re
 
         changes.git_tree.focus()
         await pilot.press("ctrl+k")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the commit dialog")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the commit dialog")
         await pilot.press("ctrl+j")  # an empty message is refused
         await pilot.pause(0.3)
         assert isinstance(app.screen, DialogScreen) and "Write a message" in str(app.screen.dialog.what.render())

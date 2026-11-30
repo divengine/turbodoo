@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from helpers import wait_for
+from helpers import dialog_ready, wait_for
 from turbodoo.core.pysymbols import innermost, outline
 from turbodoo.services.files import ChangedOnDisk, FileProblem, read_source, write_source
 from turbodoo.tui.app import TurbodooApp, addons_root
@@ -197,13 +197,13 @@ async def test_closing_with_unsaved_changes_asks_and_cancel_keeps_the_text(addon
         window.editor.focus()
         await pilot.press(*"# note")
         await pilot.press("alt+f3")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the question")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the question")
         assert "has been modified" in app.screen.dialog._text
         await pilot.press("escape")  # Cancel
         await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen))
         assert app.editors() == [window] and window.dirty
         await pilot.press("alt+x")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the question on exit")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the question on exit")
         await pilot.press("n")  # No: discard
         await wait_for(pilot, lambda: app.return_code is not None, what="the exit")
     assert path.read_text(encoding="utf-8") == MODEL  # nothing written
@@ -216,7 +216,8 @@ async def test_find_selects_the_next_match(addon):
         window = editor_of(app)
         window.editor.focus()
         await pilot.press("ctrl+f")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="Find")
+        # the dialog's screen is pushed before its line is mounted and focused: keys sent earlier are lost (#25)
+        await wait_for(pilot, lambda: dialog_ready(app), what="Find")
         await pilot.press(*"library.tag", "enter")
         await wait_for(pilot, lambda: window.editor.selected_text == "library.tag", what="the match")
         assert window.editor.cursor_location[0] == 9

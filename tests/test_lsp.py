@@ -249,8 +249,9 @@ async def test_f12_alt_left_references_and_problems_in_the_editor(odoo: PythonSe
         assert any("undefined_name" in item.text for item in problems.items)
 
         await pilot.press("enter", "enter", *"y = fields.")
-        await wait_for(pilot, lambda: window.editor.completing, timeout=30, what="the completion list")
-        assert "Char" in [c.label for c in window.editor._popup.items]
+        # a list asked while "fields" was typed may show until the answer for "fields." comes (#25): wait for it
+        await wait_for(pilot, lambda: window.editor.completing and "Char" in [c.label for c in window.editor._popup.items],
+                       timeout=30, what="the completion list of fields.")
         await pilot.press("escape")
         session = app.lsp_session()
         await app.lsp_stop()

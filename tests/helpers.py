@@ -18,3 +18,14 @@ async def wait_for(pilot, predicate: Callable[[], bool], *, timeout: float = 10.
         if time.monotonic() > deadline:
             raise AssertionError(f"timed out after {timeout}s waiting for {what or predicate}")
         await pilot.pause(0.02)
+
+
+def dialog_ready(app) -> bool:
+    """A dialog is up and takes keys: its screen is pushed, the dialog is mounted, and the widget with the focus
+    is mounted. The screen is pushed first; keys pressed before the rest are lost (#25, a Windows runner)."""
+    from turbodoo.tui.dialogs import DialogScreen
+
+    screen = app.screen
+    dialog = getattr(screen, "dialog", None)
+    focused = screen.focused if isinstance(screen, DialogScreen) else None
+    return dialog is not None and dialog.is_mounted and focused is not None and focused.is_mounted

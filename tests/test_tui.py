@@ -6,7 +6,7 @@ from __future__ import annotations
 from textual_vision.menus import MenuBox
 from textual_vision.status_line import StatusLine
 
-from helpers import wait_for
+from helpers import dialog_ready, wait_for
 from turbodoo.tui.app import TurbodooApp, WelcomeWindow
 from turbodoo.tui.dialogs import DialogScreen, MessageBox
 
@@ -66,7 +66,7 @@ async def test_about_dialog_opens_with_f1_and_closes_with_enter():
     async with app.run_test(size=SIZE) as pilot:
         await wait_for(pilot, lambda: app.windows())
         await pilot.press("f1")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the About dialog")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the About dialog")
         box = app.screen.dialog
         assert isinstance(box, MessageBox) and box.title == "About"
         await pilot.press("enter")  # the default button, OK
@@ -81,7 +81,7 @@ async def test_about_dialog_from_help_menu_and_escape_cancels():
         await pilot.press("alt+h")
         await wait_for(pilot, lambda: app.screen.query(MenuBox), what="the Help menu")
         await pilot.press("a")  # ~A~bout...
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the About dialog")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the About dialog")
         await pilot.press("escape")
         await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="the dialog to close")
 
@@ -91,7 +91,7 @@ async def test_a_dialog_owns_the_keyboard_alt_x_does_not_quit_under_it():
     async with app.run_test(size=SIZE) as pilot:
         await wait_for(pilot, lambda: app.windows())
         await pilot.press("f1")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen))
+        await wait_for(pilot, lambda: dialog_ready(app))
         await pilot.press("alt+x")
         await pilot.pause(0.1)
         assert app.return_code is None and isinstance(app.screen, DialogScreen)
@@ -101,15 +101,21 @@ async def test_a_dialog_owns_the_keyboard_alt_x_does_not_quit_under_it():
         await wait_for(pilot, lambda: app.return_code is not None)
 
 
+def window_ready(app) -> bool:
+    windows = app.windows()
+    return bool(windows) and windows[0].is_mounted and all(child.is_mounted for child in windows[0].children)
+
+
 async def test_close_and_reopen_the_welcome_window():
     app = TurbodooApp()
     async with app.run_test(size=SIZE) as pilot:
-        await wait_for(pilot, lambda: app.windows())
+        # the window is listed before its frame is mounted: Alt+F3 then finds no frame to close (#25)
+        await wait_for(pilot, lambda: window_ready(app), what="the Welcome window")
         await pilot.press("alt+f3")
         await wait_for(pilot, lambda: not app.windows(), what="the window to close")
         assert app.active_window() is None
         await pilot.press("alt+w")
-        await wait_for(pilot, lambda: app.screen.query(MenuBox), what="the Window menu")
+        await wait_for(pilot, lambda: any(box.is_mounted for box in app.screen.query(MenuBox)), what="the Window menu")
         await pilot.press("w")  # ~W~elcome
         await wait_for(pilot, lambda: app.windows(), what="the window again")
         assert app.active_window() is app.windows()[0]
