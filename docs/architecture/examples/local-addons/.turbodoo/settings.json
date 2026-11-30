@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "workspace": {"name": "acme-addons"},
+  "sources": {
+    "custom": {"path": "addons"},
+    "oca-web": {"path": "vendor/oca/web"}
+  }
+}

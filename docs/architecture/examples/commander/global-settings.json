@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "preferences": {"language": "es"},
+  "trusted_workspaces": ["/home/dev/work/acme-upgrade"],
+  "instances": {
+    "production": {
+      "label": "Odoo 19 production (read-only key)",
+      "database": "acme",
+      "routes": [
+        {
+          "name": "api",
+          "kind": "json2",
+          "url": "https://erp.example.com",
+          "credential": {"provider": "os_store", "account": "readonly-bot"}
+        }
+      ]
+    }
+  }
+}
