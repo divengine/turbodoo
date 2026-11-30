@@ -4,16 +4,15 @@
 operations**, in the spirit of the Borland IDEs: overlapping windows,
 drop-down menus, dialogs, and a status line that always shows the next key.
 
-Turbodoo is at an early stage. Its first feature is an **IDE for Odoo
-addons**: open a folder, browse and manage its files, unfold a Python file
-into its models, fields and methods, edit with syntax highlighting, find and
-replace in a file or across the folder, work with Git, and get Python
-completion, navigation, references and diagnostics from a language server
-that reads your Odoo source. Its desktop (themes, dialogs, Explorer, search,
-Git, the language-server client) is adapted from
-[Divide](https://github.com/divengine/divide). More arrives in small, reviewed
-increments: debugging next. The design is in
-[docs/architecture/reuse-study.md](docs/architecture/reuse-study.md).
+Turbodoo is an independent IDE for Odoo development, at an early stage. Open
+a folder of addons, browse and manage its files, unfold a Python file into its
+models, fields and methods, edit with syntax highlighting, and find and replace
+in a file or across the folder. You can also work with Git, get Python
+completion, navigation, references and diagnostics from a language server that
+reads your Odoo source, and debug Python scripts or a local Odoo server with
+breakpoints, steps, the call stack and variables. File > New Odoo module
+generates a new Odoo 19 or 20 module after a preview. New features arrive in
+small, reviewed increments.
 
 ![The desktop: Explorer with an Odoo model unfolded, the editor, the Outline and Find in files](docs/images/desktop.png)
 
@@ -175,6 +174,23 @@ and the **Outline** of the active Python file at the right.
   button that names the server. No password is ever read or shown. Set
   breakpoints in your addons, open a page or call a route, and Odoo stops
   there.
+- **New Odoo module** (**File > New Odoo module**): choose the addons folder,
+  Odoo 19 or 20, the technical and display names, the dependencies, the
+  author and, optionally, a first model with its description. **Preview**
+  shows every file and its text; **Generate** writes them and opens the
+  model and its views in editors, with the module in the Explorer. The files
+  are ordinary Odoo source: `__manifest__.py`, `__init__.py`,
+  `models/__init__.py`, the model, its access rights and, if chosen,
+  `views/<model>_views.xml` with list, form and search views, an action and
+  menus. Odoo 19 gets `security/ir.model.access.csv`; Odoo 20, which replaced
+  `ir.model.access` with `ir.access`, gets `security/ir.access.csv`. Both use
+  `<list>` views. The same choices always produce the same files. Nothing is
+  written outside the chosen folder, a module folder that already holds
+  anything is never written into, and a file that appears between the preview and
+  Generate stops it: what that generation had written is removed again.
+  The initial model is a new model (`_name`), not an extension of an existing
+  one (`_inherit`). Its generated access rights give internal users
+  (`base.group_user`) create, read, write and delete; narrow them as needed.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
@@ -238,6 +254,10 @@ and the **Outline** of the active Python file at the right.
 ![Run > Odoo server: the target, the one database and the whole command, before it starts](docs/images/debug-odoo-confirm.png)
 
 ![Odoo stopped in a custom addon's route: the call stack through Odoo's HTTP layer, the recordset in Variables, Odoo's log in Output](docs/images/debug-odoo.png)
+
+![File > New Odoo module: the addons folder, the Odoo series, the names, the dependencies and a first model](docs/images/new-module-wizard.png)
+
+![The preview: every file of the module and its text, before anything is written](docs/images/new-module-preview.png)
 
 Exit codes are stable:
 
