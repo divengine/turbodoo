@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Adapted from divengine/divide, .github/workflows/release.yml, dd1d00891f1e98bab93c8aa1c8ac1f696000568c;
+# changes: turbodoo's binaries and packages, plus its wheel and sdist; no MSIX, Store or winget jobs yet.
+name: Release
+
+# When the tests pass on main and VERSION holds a version with no tag yet and with its note in
+# releases/<version>.md, this builds turbodoo for every platform (and its wheel and sdist), tags the commit and publishes the release.
+# Started by hand (Actions > Release > Run workflow), or by a pull request that changes the packaging, it only
+# builds: the files stay in the run's artifacts.
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  pull_request:  # a change to the packaging builds everything, and publishes nothing
+    paths:
+      - "packaging/**"
+      - ".github/workflows/release.yml"
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+      publish: ${{ steps.plan.outputs.publish }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - id: plan
+        shell: bash
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          publish=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "Built by hand or for a pull request: turbodoo $version is built, not published." >> "$GITHUB_STEP_SUMMARY"
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already released: nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+          elif [ ! -f "releases/$version.md" ]; then
+            echo "::warning file=VERSION::turbodoo $version has no note (releases/$version.md): it is not released"
+            echo "turbodoo $version has no note (releases/$version.md): it is not released." >> "$GITHUB_STEP_SUMMARY"
+          else
+            publish=true
+            echo "turbodoo $version is new and has its note: it is released." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          if [ "$publish" = true ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: linux-x86_64, arch: amd64 }
+          - { os: ubuntu-22.04-arm, target: linux-arm64, arch: arm64 }
+          - { os: macos-latest, target: macos-arm64 }
+          - { os: macos-15-intel, target: macos-x86_64 }
+          - { os: windows-latest, target: windows-x86_64 }
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      NAME: turbodoo-${{ needs.plan.outputs.version }}-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: The standalone binary
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[python]" pyinstaller  # debugpy travels in the binary
+          pyinstaller --noconfirm --clean packaging/turbodoo.spec
+          ./dist/turbodoo --version
+          mkdir out
+
+      - name: The real-terminal scenarios, on the binary (acceptance/terminal)
+        if: matrix.target == 'linux-x86_64'
+        shell: bash
+        env:
+          TURBODOO_ACCEPTANCE_COMMAND: ${{ github.workspace }}/dist/turbodoo
+          TURBODOO_ACCEPTANCE_STRICT: "1"
+        run: |
+          pip install ".[dev,python]" -r acceptance/requirements.txt
+          python -m pytest -v -p no:cacheprovider -rs acceptance/terminal
+
+      - name: The archive
+        shell: bash
+        run: |
+          mkdir "$NAME"
+          cp README.md LICENSE "$NAME/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp dist/turbodoo.exe "$NAME/"
+            7z a -tzip "out/$NAME.zip" "$NAME" > /dev/null
+          else
+            cp dist/turbodoo "$NAME/"
+            tar -czf "out/$NAME.tar.gz" "$NAME"
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            cp dist/turbodoo "out/$NAME"
+          fi
+
+      - name: The AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          machine=$(uname -m)
+          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$machine.AppImage"
+          chmod +x appimagetool
+          mkdir -p AppDir/usr/bin
+          cp dist/turbodoo AppDir/usr/bin/
+          cp packaging/appimage/AppRun packaging/appimage/turbodoo.desktop packaging/turbodoo.svg AppDir/
+          chmod +x AppDir/AppRun
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$machine ./appimagetool AppDir "out/$NAME.AppImage"
+          APPIMAGE_EXTRACT_AND_RUN=1 "./out/$NAME.AppImage" --version
+
+      - name: The deb, rpm, apk and Arch packages
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          machine=$([ "$ARCH" = arm64 ] && echo arm64 || echo x86_64)
+          gh release download v2.49.0 --repo goreleaser/nfpm --pattern "nfpm_2.49.0_Linux_$machine.tar.gz" --output nfpm.tar.gz
+          tar -xzf nfpm.tar.gz nfpm
+          for packager in deb rpm apk archlinux; do
+            ./nfpm package --config packaging/nfpm.yaml --packager "$packager" --target out/
+          done
+          ls out
+
+      - name: The Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          $msi = "out/$env:NAME.msi"
+          wix build packaging/turbodoo.wxs -arch x64 -d Version=$env:VERSION -d Exe=dist/turbodoo.exe -o $msi
+          Remove-Item out/*.wixpdb
+          Start-Process msiexec -ArgumentList '/i', (Resolve-Path $msi), '/qn' -Wait
+          & "$env:ProgramFiles\turbodoo\turbodoo.exe" --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+
+  python:
+    name: The wheel and the sdist
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Built, then installed in a clean environment and run
+        run: |
+          python -m pip install build
+          python -m build --outdir out
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install out/*.whl
+          (cd /tmp && /tmp/clean/bin/turbodoo --version)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: [plan, build, python]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Checksums, the Homebrew formula and the Scoop manifest
+        run: |
+          (cd assets && sha256sum -- * > SHA256SUMS)
+          python3 packaging/manifests.py "$VERSION" assets/SHA256SUMS assets
+          (cd assets && sha256sum -- $(ls | grep -v '^SHA256SUMS$') > SHA256SUMS)
+
+      - name: The release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          prerelease=$(echo "$VERSION" | grep -q '[a-z]' && echo --prerelease || true)
+          gh release create "v$VERSION" assets/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "turbodoo $VERSION" --notes-file "releases/$VERSION.md" $prerelease
+
+  homebrew:
+    needs: [plan, release]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+    steps:
+      - name: The formula, to the tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$TAP_KEY" ]; then
+            echo "::notice::no HOMEBREW_TAP_DEPLOY_KEY secret: the formula is only in the release (turbodoo.rb)"
+            exit 0
+          fi
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern turbodoo.rb
+          key="$RUNNER_TEMP/tap_key"
+          printf '%s\n' "$TAP_KEY" > "$key"
+          chmod 600 "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git clone git@github.com:divengine/homebrew-tap.git tap
+          mkdir -p tap/Formula
+          cp turbodoo.rb tap/Formula/turbodoo.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/turbodoo.rb
+          if git diff --cached --quiet; then
+            echo "The tap already has turbodoo $VERSION."
+          else
+            git commit -m "turbodoo $VERSION"
+            git push
+          fi
+
