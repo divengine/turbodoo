@@ -9,7 +9,8 @@
 # show_signature, hide_signature, show_doc, hide_doc, _ask_doc, accept_completion, _refresh_completion,
 # _schedule_completion, _on_key, on_text_area_changed, on_text_area_selection_changed, _signature_follow,
 # on_blur, on_click) and src/divide/editor/div_editor.py (set_server_diagnostics, diagnostic_at), same commit;
-# changes: Textual's own tree-sitter grammars instead of Divide's lexers; the editor colours of every palette
+# changes: Textual's own tree-sitter grammars (QWeb and SCSS: turbodoo.tui.grammars) instead of Divide's lexers;
+# the editor colours of every palette
 # (editor_theme, all_themes) keyed by Textual's capture names; completion from the language server only (no
 # Div completion); diagnostics drawn as highlights of TextArea's lines; Ctrl+click goes to the definition;
 # the on-disk stamp of turbodoo.services.files; Enter keeps the indentation. The debugger's bars in the gutter from
@@ -40,14 +41,16 @@ from textual_vision.constants import Command, OptionFlag
 from textual_vision.events import CommandMessage
 from textual_vision.group import TVViewMixin
 
+from turbodoo.i18n import _
 from turbodoo.services.files import SourceFile, Stamp
-from turbodoo.tui import themes
+from turbodoo.tui import grammars, themes
 from turbodoo.tui.completion import CARET, CompletionPopup, CompletionResult, InfoPopup
 from turbodoo.tui.windows import IndicatorFrame, _TVWindow
 
-LANGUAGES = {".py": "python", ".xml": "xml", ".js": "javascript", ".css": "css", ".scss": "css", ".json": "json",
+LANGUAGES = {".py": "python", ".xml": "xml", ".js": "javascript", ".css": "css", ".scss": "scss", ".json": "json",
              ".md": "markdown", ".yml": "yaml", ".yaml": "yaml", ".toml": "toml", ".sql": "sql", ".sh": "bash",
-             ".html": "html", ".rst": None, ".csv": None, ".po": None, ".pot": None, ".txt": None}
+             ".html": "html", ".htm": "html", ".rst": None, ".csv": None, ".po": None, ".pot": None, ".txt": None}
+NAVIGABLE = {"xml", "html", "javascript"}  # Ctrl+click follows Odoo's references there (turbodoo.tui.frontend)
 MARGIN_MARKS = {"add": "+", "del": "-", "mod": "~"}  # a line Git sees changed, on a monochrome theme
 SELECTION = "turbodoo.selection"  # the selection, drawn over the syntax colours (CodeEditor._render_line)
 
@@ -87,6 +90,11 @@ def language_for(path: Path | None) -> str | None:
     return LANGUAGES.get(path.suffix.lower()) if path is not None else None
 
 
+# Ctrl+Space as terminals report it: NUL (ctrl+@), CSI u (ctrl+space) or xterm's modifyOtherKeys, which also
+# gives the character " " (so TextArea would type it); Ctrl+N wherever Ctrl+Space never arrives (#26).
+COMPLETE_KEYS = ("ctrl+space", "ctrl+@", "ctrl+n")
+
+
 class CodeEditor(TextArea, TVViewMixin):
     """One file's text, highlighted, as a selectable Turbo Vision view."""
 
@@ -95,12 +103,17 @@ class CodeEditor(TextArea, TVViewMixin):
     """
     BINDINGS = [
         Binding("ctrl+a", "select_all", "Select all", show=False),  # TextArea's ctrl+a is Home
-        Binding("ctrl+space,ctrl+@", "complete", "Complete", show=False),
+        Binding("ctrl+space,ctrl+@,ctrl+n", "complete", "Complete", show=False),
     ]
 
     def __init__(self, text: str, *, path: Path | None, read_only: bool = False, classes: str | None = None) -> None:
-        super().__init__(text, language=language_for(path), theme="css", soft_wrap=False, tab_behavior="indent",
+        super().__init__(text, language=None, theme="css", soft_wrap=False, tab_behavior="indent",
                          show_line_numbers=True, max_checkpoints=200, read_only=read_only, classes=classes)
+        grammars.register(self)  # QWeb in XML and HTML, SCSS (turbodoo.tui.grammars)
+        language = self.usable_language(language_for(path))
+        if language is not None:  # (a watcher does not run before the editor is mounted)
+            self._set_document(text, language)
+            self.set_reactive(TextArea.language, language)
         self.indent_width = 4
         self.tv_options = OptionFlag.SELECTABLE
         for theme in all_themes():
@@ -139,15 +152,24 @@ class CodeEditor(TextArea, TVViewMixin):
         """The colours of the current palette (Options > Colors)."""
         self.theme = theme_name(themes.current())
 
+    def usable_language(self, language: str | None) -> str | None:
+        """``language``, or CSS for SCSS when the CSS grammar could not be registered as ``scss``."""
+        return "css" if language == "scss" and language not in self._languages else language
+
     def set_path(self, path: Path | None) -> None:
         """The file was renamed or moved (or saved as another): its language may change with it."""
-        language = language_for(path)
+        language = self.usable_language(language_for(path))
         if language != self.language:
             self.language = language
 
     async def _on_key(self, event: events.Key) -> None:
         """Enter keeps the line's indentation (one level more after a ``:``); Esc stays in the editor.
         While the completion list shows, Up/Down/PgUp/PgDn move in it, Enter/Tab accept, Esc closes it."""
+        if event.key in COMPLETE_KEYS:  # before TextArea, which would type the space some terminals report with it
+            event.stop()
+            event.prevent_default()
+            self.action_complete()
+            return
         if self.read_only:
             return
         if self.hover_shown:
@@ -261,6 +283,10 @@ class CodeEditor(TextArea, TVViewMixin):
         return self._popup is not None and self._popup.display and self._popup.result is not None
 
     def action_complete(self) -> None:
+        """Ctrl+Space, Ctrl+N or Edit > Complete: the list now, or a message saying why there is none."""
+        if not self.intelligent:
+            self.app.notify(_("Completion is for Python files that can be edited."), timeout=3)
+            return
         self.update_completion(explicit=True)
 
     def _caret_index(self) -> int | None:
@@ -436,7 +462,8 @@ class CodeEditor(TextArea, TVViewMixin):
         """Ctrl+click goes to the definition, after the click has placed the cursor (where the terminal
         reports the Ctrl key with the mouse: F12 always does the same). A click on a line number toggles
         the line's breakpoint (Ctrl+F8 does the same at the cursor)."""
-        if event.ctrl and self.intelligent and hasattr(self.app, "lsp_go_to_definition"):
+        if (event.ctrl and (self.intelligent or self.language in NAVIGABLE)
+                and hasattr(self.app, "lsp_go_to_definition")):
             self.call_after_refresh(self.app.lsp_go_to_definition, self)
         elif (self.language == "python" and self.show_line_numbers and 0 <= event.x < self.gutter_width
               and hasattr(self.app, "toggle_breakpoint_at")):

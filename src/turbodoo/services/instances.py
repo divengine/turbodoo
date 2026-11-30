@@ -1,0 +1,333 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The Instances feature: inspect a configured Odoo instance through one of its routes, read-only (#6, #11, #12).
+
+``Inspector`` is what the CLI (``turbodoo instance ...``) and the interface (Instances > Manage connections,
+the Instances window) call. It holds, for one run:
+
+- the settings that were read (``turbodoo.services.settings.Opened``);
+- one ``InstanceSession`` per instance it opened, in memory only: two instances opened side by side
+  (Commander, later) share no report, no session secret and no generation;
+- the run's ``Secrets`` and the route adapters (``turbodoo.services.routes.Adapter``) by kind.
+
+Every operation passes ``InstanceSession.require`` first (docs/architecture/targets-and-capabilities.md,
+9.2) and runs on the one route it chose. A route that has not identified the server yet is probed first
+(``instance info`` is the probe), with its own credential. A failure is recorded on that route only and
+returned; it never moves the operation to another route. What an adapter says is redacted of every
+secret in use before anyone sees it.
+
+An instance defined in the user's **global** settings is the user's own: its routes that run programs are
+allowed without trusting a workspace. One defined in a workspace needs that workspace trusted (3.5).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
+
+from turbodoo.core.capabilities import PRIMARY, CapabilityReport, Evidence, EvidenceKind, Finding, State
+from turbodoo.core.instances import CredentialProvider, InstanceDef, RouteDef, RouteKind, credential_plan
+from turbodoo.core.problems import ErrorCode, Outcome, Problem
+from turbodoo.core.sessions import (
+    INSTANCE_INFO,
+    LIST_MODELS,
+    LIST_MODULES,
+    VERIFIED,
+    Decision,
+    Gate,
+    InstanceSession,
+    OperationSpec,
+    list_fields,
+)
+from turbodoo.core.versions import support_level
+from turbodoo.core.workspace import SettingsScope
+from turbodoo.i18n import _
+from turbodoo.services.credentials import Ask, Secrets
+from turbodoo.services.routes import Adapter, Page, RouteError, Target, bounded, now
+from turbodoo.services.settings import Opened
+
+DEFAULT_TIMEOUT = 30.0
+
+
+def default_adapters() -> dict[RouteKind, Adapter]:
+    """The adapters of this version, by route kind. A kind without one cannot be probed or used."""
+    from turbodoo.services.json2 import Json2Adapter  # noqa: PLC0415 - loaded with the first inspector
+    from turbodoo.services.shells import DockerAdapter, OdooShellAdapter, SshAdapter  # noqa: PLC0415
+
+    return {RouteKind.JSON2: Json2Adapter(), RouteKind.ODOO_SHELL: OdooShellAdapter(),
+            RouteKind.DOCKER_EXEC: DockerAdapter(), RouteKind.SSH: SshAdapter()}
+
+
+@dataclass(frozen=True)
+class RouteReport:
+    """One route after a probe: its report, and what stopped it, if anything."""
+
+    instance: str
+    route: RouteDef
+    report: CapabilityReport
+    problem: Problem | None = None
+    adapter: str = "none"  # "available", "stand-in" (not functional) or "none"
+
+    @property
+    def identified(self) -> bool:
+        return self.report.identity is not None
+
+    def to_dict(self) -> dict[str, object]:
+        data = self.report.to_dict()
+        identity = self.report.identity
+        level = support_level(identity.version).value if identity else None
+        data.update(support=level, verified=bool(identity and (self.route.kind, identity.version.series) in VERIFIED),
+                    adapter=self.adapter)
+        if self.problem is not None:
+            data["problem"] = self.problem.to_dict()
+        return data
+
+
+@dataclass(frozen=True)
+class Info:
+    """``instance info``: every probed route of one instance, and whether they agree on what it is."""
+
+    instance: InstanceDef
+    defined_in: SettingsScope | None
+    routes: tuple[RouteReport, ...]
+    mismatch: Problem | None = None
+
+    @property
+    def identified(self) -> bool:
+        return any(r.identified for r in self.routes)
+
+    def to_dict(self) -> dict[str, object]:
+        data: dict[str, object] = {
+            "instance": {"name": self.instance.name, "database": self.instance.database,
+                         "defined_in": self.defined_in.value if self.defined_in else None},
+            "consistent": self.mismatch is None,
+            "routes": [r.to_dict() for r in self.routes]}
+        if self.mismatch is not None:
+            data["mismatch"] = self.mismatch.to_dict()
+        return data
+
+
+ADAPTER_NOTES = {"available": "", "stand-in": " (stand-in adapter: not functional)",
+                 "none": " (no adapter in this version: not functional)"}
+
+
+def info_lines(info: Info) -> list[str]:
+    """``instance info`` for people: what each route reached, as whom, and what stopped it."""
+    where = f" ({info.defined_in.value})" if info.defined_in else ""
+    database = _(" · database {name}").format(name=info.instance.database) if info.instance.database else ""
+    lines = [_("Instance {name}{where}{database}").format(name=info.instance.name, where=where, database=database)]
+    for report in info.routes:
+        route = report.route
+        lines.append(f"  {route.name}: {route.kind.value} {route.endpoint}{_(ADAPTER_NOTES[report.adapter])}")
+        identity = report.report.identity
+        if identity is not None:
+            data = report.to_dict()
+            tested = _("tested") if data["verified"] else _("untested")
+            lines.append("    " + _("Odoo {version} ({support}, {tested}) · database {database} · user {user}").format(
+                version=identity.version.reported or identity.version.series, support=data["support"],
+                tested=tested, database=identity.database or _("not reported"),
+                user=identity.user_id if identity.user_id is not None else "?"))
+        found = [f"{c.value} {f.state.value}" for c, f in report.report.capabilities.items()]
+        if found:
+            lines.append("    " + " · ".join(found))
+        if report.problem is not None:
+            lines.append(f"    {report.problem.code.value}: {report.problem.message}")
+    if not info.routes:
+        lines.append("  " + _("(no route)"))
+    if info.mismatch is not None:
+        lines.append(f"{info.mismatch.code.value}: {info.mismatch.message}")
+    elif sum(r.identified for r in info.routes) > 1:
+        lines.append(_("The routes agree on the version and the database."))
+    return lines
+
+
+@dataclass(frozen=True)
+class Listing:
+    """One page of metadata, as seen by the user of one route (record rules filter silently, D6)."""
+
+    instance: str
+    route: str
+    page: Page
+    gate: Gate
+    user_id: int | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        return {"instance": self.instance, "route": self.route, "user_id": self.user_id,
+                "support": self.gate.support.value if self.gate.support else None, "verified": self.gate.verified,
+                **self.page.to_dict()}
+
+
+class Inspector:
+    """The instances of one run, their sessions and their secrets. Nothing here is shared with another run."""
+
+    def __init__(self, opened: Opened, secrets: Secrets, *, adapters: Mapping[RouteKind, Adapter] | None = None,
+                 ask: Ask | None = None, interactive: bool = True, env_override: str | None = None,
+                 timeout: float = DEFAULT_TIMEOUT) -> None:
+        self.opened = opened
+        self.secrets = secrets
+        self.adapters = dict(default_adapters() if adapters is None else adapters)
+        self.ask = ask
+        self.interactive = interactive
+        self.env_override = env_override
+        self.timeout = timeout
+        self._sessions: dict[str, InstanceSession] = {}
+
+    # ------------------------------------------------------------ settings and sessions
+    def trusted_for(self, name: str, scope: SettingsScope | None = None) -> bool:
+        """May the routes of this instance run programs? Its workspace is trusted, or it is the user's own."""
+        scope = scope or self.opened.workspace.defined_in.get(name)
+        return scope is SettingsScope.GLOBAL or self.opened.workspace.trusted
+
+    def instance(self, name: str) -> Outcome[InstanceDef]:
+        found = self.opened.workspace.instances.get(name)
+        if found is None:
+            known = ", ".join(sorted(self.opened.workspace.instances)) or "none"
+            return Outcome.failure(Problem(ErrorCode.INVALID_SETTINGS, f"no instance named {name} (known: {known})",
+                                           instance=name))
+        return Outcome.success(found)
+
+    def session(self, name: str) -> InstanceSession:
+        session = self._sessions.get(name)
+        if session is None:
+            session = InstanceSession(self.opened.workspace.instances[name], trusted=self.trusted_for(name))
+            self._sessions[name] = session
+        return session
+
+    def reload(self, opened: Opened) -> None:
+        """New settings: an instance whose definition or trust changed starts a new session, and forgets its
+        session secrets (edited settings may point elsewhere)."""
+        self.opened = opened
+        for name, session in list(self._sessions.items()):
+            current = opened.workspace.instances.get(name)
+            if current != session.instance or self.trusted_for(name) != session.trusted:
+                del self._sessions[name]
+                self.secrets.forget(session.instance)
+
+    def adapter_state(self, kind: RouteKind) -> str:
+        adapter = self.adapters.get(kind)
+        return "none" if adapter is None else ("available" if adapter.functional else "stand-in")
+
+    # ------------------------------------------------------------ one route
+    def _hidden_variables(self) -> frozenset[str]:
+        names = {r.credential.variable for i in self.opened.workspace.instances.values() for r in i.routes
+                 if r.credential.provider is CredentialProvider.ENV and r.credential.variable}
+        if self.env_override:
+            names.add(self.env_override)
+        return frozenset(names)
+
+    async def target(self, instance: InstanceDef, route: RouteDef) -> Outcome[Target]:
+        plan = credential_plan(instance, route, interactive=self.interactive, env_override=self.env_override)
+        if not plan.ok:
+            return Outcome.failure(*plan.problems)
+        secret = await self.secrets.get(instance, route, plan.value, self.ask if self.interactive else None)
+        if not secret.ok:
+            return Outcome.failure(*secret.problems)
+        return Outcome.success(Target(instance, route, self.opened.root, secret.value, self.timeout,
+                                      self._hidden_variables()))
+
+    def _refused(self, session: InstanceSession, route: RouteDef, error: RouteError) -> Problem:
+        """Record a failure on its route only, redacted; a refused session secret is asked again next time."""
+        problem = self.secrets.redact_problem(error.problem)
+        evidence = replace(error.evidence, detail=self.secrets.redact(error.evidence.detail),
+                           ref=self.secrets.redact(error.evidence.ref))
+        session.route(route.name).observe(problem, evidence)
+        if problem.code is ErrorCode.AUTHENTICATION:
+            self.secrets.forget(session.instance, route)
+        return problem
+
+    async def probe_route(self, session: InstanceSession, name: str) -> Problem | None:
+        """``instance info`` on one route: its identity and its primary capability, or why not."""
+        gate = session.require(INSTANCE_INFO, name)
+        if gate.decision is Decision.REFUSE:
+            return gate.problem
+        rs = session.route(name)
+        adapter = self.adapters.get(rs.route.kind)
+        if adapter is None:
+            return Problem(ErrorCode.UNSUPPORTED, f"this version of Turbodoo has no adapter for {rs.route.kind.value} "
+                           "routes: the route is not functional yet", instance=session.instance.name, route=name)
+        target = await self.target(session.instance, rs.route)
+        if not target.ok:
+            return target.problems[0]
+        try:
+            probe = await adapter.probe(target.value)
+        except RouteError as error:
+            return self._refused(session, rs.route, error)
+        rs.identify(probe.identity, probe.evidence[0])
+        rs.record_capability(PRIMARY[rs.route.kind], Finding(State.SUPPORTED, probe.evidence[-1:]))
+        return None
+
+    def _report(self, session: InstanceSession, name: str, problem: Problem | None) -> RouteReport:
+        rs = session.route(name)
+        return RouteReport(session.instance.name, rs.route, rs.report, problem, self.adapter_state(rs.route.kind))
+
+    async def _info(self, session: InstanceSession, route: str | None, scope: SettingsScope | None) -> Outcome[Info]:
+        if route is not None and route not in session.routes:
+            return Outcome.failure(Problem(ErrorCode.NO_ROUTE, f"{session.instance.name} has no route named {route}",
+                                           instance=session.instance.name, route=route))
+        names = [route] if route is not None else list(session.routes)
+        reports = []
+        for name in names:
+            reports.append(self._report(session, name, await self.probe_route(session, name)))
+        return Outcome.success(Info(session.instance, scope, tuple(reports), session.mismatch()))
+
+    async def info(self, name: str, route: str | None = None) -> Outcome[Info]:
+        """Probe every route of ``name`` (or the one named): one report per route, and whether they agree."""
+        instance = self.instance(name)
+        if not instance.ok:
+            return Outcome.failure(*instance.problems)
+        session = self.session(name)
+        return await self._info(session, route, self.opened.workspace.defined_in.get(name))
+
+    async def test(self, instance: InstanceDef, scope: SettingsScope, route: str | None = None) -> Info:
+        """Manage connections' Test: a definition that may not be saved yet, in a session of its own."""
+        session = InstanceSession(instance, trusted=self.trusted_for(instance.name, scope))
+        outcome = await self._info(session, route, scope)
+        return outcome.value if outcome.ok else Info(instance, scope, (), outcome.problems[0])
+
+    # ------------------------------------------------------------ metadata
+    async def _list(self, name: str, spec: OperationSpec, route: str | None,
+                    call: Callable[[Adapter, Target], Awaitable[Page]]) -> Outcome[Listing]:
+        instance = self.instance(name)
+        if not instance.ok:
+            return Outcome.failure(*instance.problems)
+        session = self.session(name)
+        gate = session.require(spec, route)
+        if (gate.decision is Decision.REFUSE and gate.problem.code is ErrorCode.CAPABILITY_UNKNOWN
+                and gate.route is not None and session.route(gate.route).identity is None):
+            problem = await self.probe_route(session, gate.route)  # connect first, through that route only
+            if problem is not None:
+                return Outcome.failure(problem)
+            gate = session.require(spec, gate.route)
+        if gate.decision is Decision.REFUSE:
+            return Outcome.failure(gate.problem)
+        rs = session.route(gate.route)
+        adapter = self.adapters.get(rs.route.kind)
+        if adapter is None:
+            return Outcome.failure(Problem(ErrorCode.UNSUPPORTED, f"no adapter for {rs.route.kind.value} routes",
+                                           instance=name, route=gate.route, operation=spec.name))
+        target = await self.target(session.instance, rs.route)
+        if not target.ok:
+            return Outcome.failure(*target.problems)
+        try:
+            page = await call(adapter, target.value)
+        except RouteError as error:
+            return Outcome.failure(replace(self._refused(session, rs.route, error), operation=spec.name))
+        if spec.permission is not None and gate.decision is Decision.ATTEMPT:
+            rs.record_permission(spec.permission, Finding(State.SUPPORTED, (Evidence(
+                EvidenceKind.PROBED, f"{spec.permission.method} on {spec.permission.model} answered",
+                spec.name, now()),)))
+        identity = rs.identity
+        return Outcome.success(Listing(name, gate.route, page, gate, identity.user_id if identity else None))
+
+    async def models(self, name: str, route: str | None = None, offset: int = 0, limit: int = 100) -> Outcome[Listing]:
+        offset, limit = bounded(offset, limit)
+        return await self._list(name, LIST_MODELS, route, lambda a, t: a.models(t, offset, limit))
+
+    async def fields(self, name: str, model: str, route: str | None = None, offset: int = 0,
+                     limit: int = 100) -> Outcome[Listing]:
+        offset, limit = bounded(offset, limit)
+        return await self._list(name, list_fields(model), route, lambda a, t: a.fields(t, model, offset, limit))
+
+    async def modules(self, name: str, route: str | None = None, offset: int = 0,
+                      limit: int = 100) -> Outcome[Listing]:
+        offset, limit = bounded(offset, limit)
+        return await self._list(name, LIST_MODULES, route, lambda a, t: a.modules(t, offset, limit))

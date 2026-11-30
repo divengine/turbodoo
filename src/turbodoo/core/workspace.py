@@ -7,8 +7,9 @@ are ``<root>/.turbodoo/settings.json``; its paths are relative to ``<root>``.
 (``$XDG_CONFIG_HOME/turbodoo/settings.json``, or the platform's equivalent).
 
 This module validates and combines settings that were already read as
-mappings. It reads no file, resolves no symbolic link and writes nothing:
-reading and saving the files is #10 (docs/architecture/targets-and-capabilities.md, 3).
+mappings, and turns validated settings back into mappings (``dump_settings``).
+It reads no file, resolves no symbolic link and writes nothing: reading and
+saving the files is ``turbodoo.services.settings`` (docs/architecture/targets-and-capabilities.md, 3).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePath, PurePosixPath, PureWindowsPath
 
-from turbodoo.core.instances import NAME, NAME_RULE, SECRET_KEYS, InstanceDef, parse_instance, secret_keys
+from turbodoo.core.instances import NAME, NAME_RULE, SECRET_KEYS, InstanceDef, dump_instance, parse_instance, secret_keys
 from turbodoo.core.problems import ErrorCode, Outcome, Problem
 
 SCHEMA = 1  # the settings schema this Turbodoo reads and writes
@@ -38,9 +39,12 @@ class SettingsScope(enum.Enum):
 
 TOP_KEYS = {
     SettingsScope.GLOBAL: frozenset({"schema", "preferences", "instances", "trusted_workspaces"}),
-    SettingsScope.WORKSPACE: frozenset({"schema", "workspace", "preferences", "sources", "instances"}),
+    SettingsScope.WORKSPACE: frozenset({"schema", "workspace", "preferences", "sources", "instances", "python"}),
 }
 PREFERENCES = {"language": str, "default_instance": str}
+# The workspace's Python and Odoo source, for the language server and the debugger (Options > Python and
+# Odoo): paths only, relative to the workspace or absolute; "addons" is a list.
+PYTHON_KEYS = ("interpreter", "odoo", "enterprise", "addons")
 DEFAULT_PREFERENCES: Mapping[str, object] = {"language": "en"}
 
 
@@ -77,6 +81,7 @@ class Settings:
     sources: Mapping[str, SourceRoot] = field(default_factory=dict)
     instances: Mapping[str, InstanceDef] = field(default_factory=dict)
     trusted_workspaces: tuple[str, ...] = ()                  # global scope only
+    python: Mapping[str, object] = field(default_factory=dict)  # workspace scope only: PYTHON_KEYS
 
 
 def _is_absolute(path: str) -> bool:
@@ -125,7 +130,9 @@ def parse_settings(data: object, scope: SettingsScope) -> Outcome[Settings]:
             "never by the workspace itself")
     if scope is SettingsScope.GLOBAL and "sources" in data:
         bad("sources", "source roots belong to a workspace: their paths are relative to its folder")
-    unknown = sorted(str(k) for k in data if k not in TOP_KEYS[scope] | {"trusted_workspaces", "sources"}
+    if scope is SettingsScope.GLOBAL and "python" in data:
+        bad("python", "the Python setup belongs to a workspace: its paths are relative to its folder")
+    unknown = sorted(str(k) for k in data if k not in TOP_KEYS[scope] | {"trusted_workspaces", "sources", "python"}
                      and str(k).lower() not in SECRET_KEYS)
     if unknown:
         bad("", f"unknown settings: {', '.join(unknown)}")
@@ -204,9 +211,65 @@ def parse_settings(data: object, scope: SettingsScope) -> Outcome[Settings]:
         else:
             trusted.append(path)
 
+    python: dict[str, object] = {}
+    raw_python = data.get("python", {}) if scope is SettingsScope.WORKSPACE else {}
+    if not isinstance(raw_python, Mapping):
+        bad("python", 'python is {"interpreter": ".venv", "odoo": "...", "enterprise": "...", "addons": [...]}')
+        raw_python = {}
+    for key, value in raw_python.items():
+        where = f"python.{key}"
+        if key not in PYTHON_KEYS:
+            bad(where, f"unknown Python setting: {key} (one of: {', '.join(PYTHON_KEYS)})")
+        elif key == "addons":
+            if not isinstance(value, list):
+                bad(where, "addons is a list of folders")
+                continue
+            folders = []
+            for index, entry in enumerate(value):
+                path, message = _path(entry)
+                if message:
+                    bad(f"{where}[{index}]", message)
+                else:
+                    folders.append(path)
+            python[key] = tuple(folders)
+        else:
+            path, message = _path(value)
+            if message:
+                bad(where, message)
+            else:
+                python[key] = path
+
     if problems:
         return Outcome.failure(*problems)
-    return Outcome.success(Settings(scope, name, preferences, sources, instances, tuple(trusted)))
+    return Outcome.success(Settings(scope, name, preferences, sources, instances, tuple(trusted), python))
+
+
+def dump_settings(settings: Settings) -> dict[str, object]:
+    """The mapping a settings file holds for ``settings``: ``parse_settings`` reads it back as the same settings.
+
+    Keys come in a fixed order and empty sections are left out, so saving
+    what was read changes nothing a person would notice in a diff.
+    """
+    data: dict[str, object] = {"schema": SCHEMA}
+    if settings.scope is SettingsScope.WORKSPACE and settings.name is not None:
+        data["workspace"] = {"name": settings.name}
+    if settings.preferences:
+        data["preferences"] = dict(settings.preferences)
+    if settings.scope is SettingsScope.GLOBAL and settings.trusted_workspaces:
+        data["trusted_workspaces"] = list(settings.trusted_workspaces)
+    if settings.scope is SettingsScope.WORKSPACE and settings.python:
+        python = {}
+        for key in PYTHON_KEYS:
+            value = settings.python.get(key)
+            if value:
+                python[key] = list(value) if key == "addons" else value
+        if python:
+            data["python"] = python
+    if settings.scope is SettingsScope.WORKSPACE and settings.sources:
+        data["sources"] = {name: {"path": source.path} for name, source in settings.sources.items()}
+    if settings.instances:
+        data["instances"] = {name: dump_instance(instance) for name, instance in settings.instances.items()}
+    return data
 
 
 @dataclass(frozen=True)

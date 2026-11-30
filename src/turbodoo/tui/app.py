@@ -4,7 +4,9 @@
 # _free_number, action_window, _initial_query, search_dialog, search, _replace, _select_in),
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
-# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); no Div, PHP, web or MCP features.
+# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); Add model and Add
+# fields (turbodoo.tui.rad); Window > Odoo models (turbodoo.tui.models); the Instances menu
+# (turbodoo.tui.workspace, turbodoo.tui.connections, turbodoo.tui.instances); no Div, PHP, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -18,7 +20,7 @@ Ctrl+F, Ctrl+R     Search > Find, Replace (in the Explorer, Ctrl+R refreshes)
 Ctrl+L             Search > Search again
 Shift+F2           Search > Find in files (also Ctrl+Shift+F)
 Ctrl+G             Search > Go to line
-F12, Ctrl+click    Search > Go to definition (Python, through the language server)
+F12, Ctrl+click    Search > Go to definition (Python; Odoo references in XML, JS, manifests)
 Shift+F12          Search > Find references
 Ctrl+F1            Search > Symbol information (the server's hover)
 Alt+Left           Search > Go back (to where Go to definition or a reference was taken)
@@ -27,7 +29,8 @@ F7, F8, Shift+F8   Run > Trace into, Step over, Step out (F7 / F8 start the prog
 Ctrl+F2            Run > Program reset (end the program being debugged)
 Ctrl+F8            Run > Toggle breakpoint (also a click on the line number)
 Ctrl+F3            Run > Call stack
-Ctrl+Space         complete the name under the cursor (the list also opens by itself as you type)
+Ctrl+Space         Edit > Complete: the name under the cursor (the list also opens by itself as you type);
+                   Ctrl+N where the terminal does not pass Ctrl+Space on
 F5, F6, Shift+F6   Window > Zoom, Next, Previous; Alt+1..9 the window of that number
 Ctrl+B, Alt+L      Window > Explorer, Outline
 Alt+F3, Ctrl+W     close the active window (asking about unsaved changes)
@@ -91,7 +94,7 @@ from turbodoo.tui.dialogs import (
     shown_path,
 )
 from turbodoo.tui.editor import EditorWindow
-from turbodoo.tui.explorer import TREE_HINT, ExplorerWindow
+from turbodoo.tui.explorer import ExplorerWindow
 from turbodoo.tui.explorer_ops import ExplorerMixin
 from turbodoo.tui.findfiles import FindInFilesMixin, FindResultsWindow
 from turbodoo.tui.debug import (
@@ -138,14 +141,20 @@ from turbodoo.tui.git import (
     GitMixin,
     _GitWindow,
 )
+from turbodoo.tui.models import CM_MODELS, ModelsMixin, ModelsWindow
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
+from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
 from turbodoo.tui.shadow import ShadowScreen
 from turbodoo.tui.shell import DropMenuBar, HintStatusLine
 from turbodoo.tui.windows import LocationsWindow
+from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
+from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
+from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
 
 (CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND, CM_REPLACE, CM_FIND_AGAIN, CM_FIND_IN_FILES, CM_GOTO_LINE,
- CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL, CM_COLORS, CM_ICONS) = (Command.USER + n for n in range(1, 15))
+ CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL, CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n
+                                                                              for n in range(1, 16))
 
 # The names key bindings use, and the commands they post.
 COMMANDS: dict[str, int] = {
@@ -196,7 +205,7 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  Application):
+                  RadMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -243,7 +252,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
     ] + [Binding(f"alt+{n}", f"window({n})", show=False) for n in range(1, 10)]
 
     def __init__(self, path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
-                 python: PythonSetup | None = None) -> None:
+                 python: PythonSetup | None = None, workspace: Path | None = None) -> None:
         fix_alt_keys()  # the TUI's own terminal compatibility (turbodoo.tui.compat)
         saved = preferences.load()
         palette = palette or saved.get("palette")
@@ -268,6 +277,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self._outline_timer = None
         self._lsp_init(python)
         self._debug_init()
+        self._workspace_init(workspace, python is not None and python != PythonSetup())
+        self._connections_init()
 
     # ------------------------------------------------------------ the shell
     def watch_theme(self, name: str) -> None:
@@ -297,6 +308,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("~O~pen file..."), Command.OPEN, "F3"),
                     Separator(),
                     MenuItem(_("New Odoo ~m~odule..."), CM_NEW_MODULE),
+                    MenuItem(_("Add mo~d~el to module..."), CM_ADD_MODEL),
+                    MenuItem(_("Add f~i~elds to model..."), CM_ADD_FIELDS),
                     Separator(),
                     MenuItem(_("~S~ave"), Command.SAVE, "F2"),
                     MenuItem(_("Save ~a~s..."), Command.SAVE_AS),
@@ -311,7 +324,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("~C~opy"), Command.COPY, "Ctrl+C"),
                     MenuItem(_("~P~aste"), Command.PASTE, "Ctrl+V"),
                     Separator(),
-                    MenuItem(_("Select ~a~ll"), CM_SELECT_ALL, "Ctrl+A")),
+                    MenuItem(_("Select ~a~ll"), CM_SELECT_ALL, "Ctrl+A"),
+                    Separator(),
+                    MenuItem(_("C~o~mplete"), CM_COMPLETE, "Ctrl+Space")),
             SubMenu(_("~S~earch"),
                     MenuItem(_("~F~ind..."), CM_FIND, "Ctrl+F"),
                     MenuItem(_("~R~eplace..."), CM_REPLACE, "Ctrl+R"),
@@ -349,11 +364,17 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     Separator(),
                     MenuItem(_("~D~iff of the file"), CM_GIT_DIFF_FILE),
                     MenuItem(_("File h~i~story"), CM_GIT_FILE_HISTORY)),
+            SubMenu(_("~I~nstances"),
+                    MenuItem(_("~W~orkspace..."), CM_WORKSPACE),
+                    MenuItem(_("~M~anage connections..."), CM_CONNECTIONS),
+                    Separator(),
+                    MenuItem(_("~I~nspect instance..."), CM_INSPECT)),
             SubMenu(_("~W~indow"),
                     MenuItem(_("~E~xplorer"), CM_EXPLORER, "Ctrl+B"),
                     MenuItem(_("~O~utline"), CM_OUTLINE, "Alt+L"),
                     MenuItem(_("Find ~r~esults"), CM_RESULTS),
                     MenuItem(_("~P~roblems"), CM_LSP_PROBLEMS),
+                    MenuItem(_("Odoo ~m~odels"), CM_MODELS),
                     Separator(),
                     MenuItem(_("~T~ile"), Command.TILE),
                     MenuItem(_("C~a~scade"), Command.CASCADE),
@@ -389,6 +410,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
 
     def on_mount(self) -> None:
         if self.start_path is None:
+            self.load_workspace()  # the global settings (and --workspace's)
             self.show_welcome()
         else:
             self.run_command(CM_OPEN_FOLDER, self.start_path)
@@ -414,12 +436,12 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             return
         active = self.active_window()
         if isinstance(active, ExplorerWindow):
-            status.set_hint(TREE_HINT)
+            status.set_hint(active.explorer_tree.hint())
         elif isinstance(active, OutlineWindow):
             status.set_hint(OutlineWindow.HINT)
         elif isinstance(active, (LocationsWindow, CallStackWindow, VariablesWindow)) and getattr(active, "HINT", None):
             status.set_hint(self.debug_hint() or type(active).HINT)
-        elif isinstance(active, (_GitWindow, DiffWindow)):
+        elif isinstance(active, (_GitWindow, DiffWindow, ModelsWindow, InstanceWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
             status.set_hint(WelcomeWindow.HINT)
@@ -556,7 +578,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                 self._place(window, regions["variables"])
             elif isinstance(window, (LocationsWindow, GitLogWindow)):
                 self._place(window, regions["results"])
-            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow)) and self.editor_layout == "stack":
+            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow, ModelsWindow, InstanceWindow)) and self.editor_layout == "stack":
                 self._place(window, regions["editor"])
         if self.editor_layout == "tile":
             self.desktop.tile(regions["editor"])
@@ -730,10 +752,11 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.lsp_stop()  # the server knows one folder
             for window in self.windows():
                 if isinstance(window, (ExplorerWindow, WelcomeWindow, LocationsWindow, _GitWindow, DiffWindow,
-                                       GitLogWindow)):
+                                       GitLogWindow, ModelsWindow)):
                     window.close()
             self.folder = folder
             self.sub_title = shown_path(folder)
+            self.load_workspace()  # the workspace at or above it, and its Python setup
             self.insert_window(ExplorerWindow(folder, icons=self.icons, number=self.free_number()))
             self.show_outline(focus=False)
             self.call_after_refresh(self.layout_windows)
@@ -986,6 +1009,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             for each in self.editors():
                 if not await self.close_editor(each):
                     return
+            self.exiting = True  # nothing starts a server again (a document change on its way)
             await self.lsp_stop()
             await self.debug_quit()
             self.exit(0)
@@ -1046,6 +1070,18 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.find_in_files()
         elif command == CM_NEW_MODULE:
             await self.new_module()
+        elif command == CM_ADD_MODEL:
+            await self.add_model(info if isinstance(info, Path) else None)
+        elif command == CM_ADD_FIELDS:
+            await self.add_fields(info if isinstance(info, Path) else None)
+        elif command == CM_MODELS:
+            self.show_models()
+        elif command in WORKSPACE_COMMANDS:
+            await self.workspace_command(command, info)
+        elif command in CONNECTION_COMMANDS:
+            await self.connections_command(command, info)
+        elif command in INSTANCE_COMMANDS:
+            await self.instances_command(command, info)
         elif command in GIT_COMMANDS:
             await self.git_command(command)
         elif command in LSP_COMMANDS:
@@ -1095,10 +1131,13 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             editor.editor.action_paste()
         elif command == CM_SELECT_ALL:
             editor.editor.select_all()
+        elif command == CM_COMPLETE:
+            editor.editor.focus()
+            editor.editor.action_complete()
 
 
 def run(path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
-        python: PythonSetup | None = None) -> int:
+        python: PythonSetup | None = None, workspace: Path | None = None) -> int:
     """Run the TUI until the user exits; the exit code for the CLI."""
-    result = TurbodooApp(path, palette=palette, colors=colors, python=python).run()
+    result = TurbodooApp(path, palette=palette, colors=colors, python=python, workspace=workspace).run()
     return result if isinstance(result, int) else 0

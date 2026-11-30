@@ -330,6 +330,7 @@ class LspSession:
         self.versions: dict[Path, int] = {}
         self.texts: dict[Path, str] = {}
         self.ready = False
+        self.stopped = False  # stop() was called: a start still under way ends the server it made
         self.failed: str | None = None
         self.temp: Path | None = None
         self.odoo_tree: Path | None = None
@@ -399,15 +400,29 @@ class LspSession:
             return None  # Turbodoo does not answer the server's questions: as if dismissed
 
     async def start(self, timeout: float = 60.0) -> bool:
-        """Start the server and initialize it; False (and ``failed``) when it does not answer."""
+        """Start the server and initialize it; False (and ``failed``) when it does not answer. Cancelled (the
+        worker that started it ends with Turbodoo), the server it made is ended, its own children too."""
+        try:
+            return await self._start(timeout)
+        except asyncio.CancelledError:
+            process = self.client._server
+            if process is not None:
+                children.kill(process)
+                children.kill_group(process)
+            raise
+
+    async def _start(self, timeout: float) -> bool:
         self.temp = server_temp_dir()
         self.odoo_tree = odoo_tree(self.setup, self.temp)
         env = {**os.environ, "TMPDIR": str(self.temp), "TEMP": str(self.temp), "TMP": str(self.temp)}
         try:
-            await self.client.start_io(*self.command, cwd=str(self.root), env=env, **children.options())
+            await self.client.start_io(*self.command, cwd=str(self.root), env=env, **children.options(group=True))
             children.track(self.client._server)
         except OSError as exc:
             self.failed = f"cannot start {self.command[0]}: {exc.strerror or exc}"
+            return False
+        if self.stopped:  # stop() came while the process was being created: it found nothing to stop then
+            await self.stop()
             return False
         process = self.client._server
         if process is not None and process.stderr is not None:
@@ -478,7 +493,9 @@ class LspSession:
         return self.ready and process is not None and process.returncode is None
 
     async def stop(self) -> None:
-        """Shut the server down politely, then make sure it is gone."""
+        """Shut the server down politely, then make sure it is gone. Called while ``start`` runs, it also makes
+        ``start`` end the server as soon as its process exists."""
+        self.stopped = True
         process = self.client._server
         if self.ready and process is not None and process.returncode is None:
             try:
@@ -492,6 +509,8 @@ class LspSession:
                 await asyncio.wait_for(process.wait(), 2)
             except asyncio.TimeoutError:
                 children.kill(process)
+        if process is not None:
+            children.kill_group(process)  # the server's own children (node), if they outlived it
         try:
             await asyncio.wait_for(self.client.stop(), 2)
         except Exception:  # noqa: BLE001

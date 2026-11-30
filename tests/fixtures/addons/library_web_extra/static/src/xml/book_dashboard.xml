@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="library_web_extra.BookDashboard" t-inherit="library_web.BookDashboard" t-inherit-mode="extension">
+        <xpath expr="//h2" position="after">
+            <p class="o_library_extra" t-esc="subtitle"/>
+        </xpath>
+    </t>
+</templates>

@@ -1,0 +1,30 @@
+{
+  "_about": "Synthetic answers shaped like Odoo 19.0 and 20.0's (addons/rpc/controllers, odoo/http serialize_exception). No real endpoint, key or data.",
+  "version": {
+    "19.0": {"version_info": [19, 0, 0, "final", 0, ""], "version": "19.0"},
+    "20.0": {"version_info": [20, 0, 0, "final", 0, ""], "version": "20.0"},
+    "saas~19.1": {"version_info": [19, 1, 0, "final", 0, ""], "version": "saas~19.1"},
+    "18.0": {"version_info": [18, 0, 0, "final", 0, ""], "version": "18.0"}
+  },
+  "context_get": {"lang": "en_US", "tz": "Europe/Brussels", "uid": 2},
+  "ir.model": [
+    {"id": 1, "model": "ir.model", "name": "Models", "state": "base", "transient": false},
+    {"id": 85, "model": "res.partner", "name": "Contact", "state": "base", "transient": false},
+    {"id": 90, "model": "res.users", "name": "User", "state": "base", "transient": false}
+  ],
+  "ir.module.module": [
+    {"id": 1, "name": "base", "shortdesc": "Base", "state": "installed", "latest_version": "19.0.1.3", "author": "Odoo S.A.", "application": false},
+    {"id": 7, "name": "rpc", "shortdesc": "RPC endpoints", "state": "installed", "latest_version": "19.0.1.0", "author": "Odoo S.A.", "application": false}
+  ],
+  "fields_get": {
+    "name": {"type": "char", "string": "Name", "relation": null, "required": false, "readonly": false, "store": true},
+    "parent_id": {"type": "many2one", "string": "Related Company", "relation": "res.partner", "required": false, "readonly": false, "store": true},
+    "display_name": {"type": "char", "string": "Display Name", "relation": null, "required": false, "readonly": true, "store": false}
+  },
+  "errors": {
+    "invalid_key": {"status": 401, "body": {"name": "werkzeug.exceptions.Unauthorized", "message": "Invalid apikey", "arguments": ["Invalid apikey", 401], "context": {}, "debug": "Traceback (most recent call last):\n  ... werkzeug.exceptions.Unauthorized: 401 Unauthorized: Invalid apikey\n"}},
+    "access_error": {"status": 403, "body": {"name": "odoo.exceptions.AccessError", "message": "You are not allowed to access 'Models' (ir.model) records.\n\nThis operation is allowed for the following groups:\n\t- Role / Administrator", "arguments": ["You are not allowed to access 'Models' (ir.model) records."], "context": {}, "debug": "Traceback (most recent call last):\n  ... odoo.exceptions.AccessError\n"}},
+    "unknown_model": {"status": 404, "body": {"name": "werkzeug.exceptions.NotFound", "message": "the model 'x.nope' does not exist", "arguments": ["the model 'x.nope' does not exist", 404], "context": {}, "debug": "Traceback ...\n"}},
+    "server_error": {"status": 500, "body": {"name": "psycopg2.OperationalError", "message": "connection lost", "arguments": [], "context": {}, "debug": "Traceback ...\n"}}
+  }
+}

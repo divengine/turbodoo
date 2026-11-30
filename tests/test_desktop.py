@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from textual_vision.constants import Command
 
-from helpers import wait_for
+from helpers import dialog_ready, wait_for
 from turbodoo.services import preferences
 from turbodoo.tui import themes
 from turbodoo.tui.app import TurbodooApp
@@ -55,7 +55,7 @@ async def test_a_theme_paints_the_desktop_and_the_editor_and_is_kept(addon):
 
 
 async def answer(pilot, app, text: str) -> None:
-    await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="a dialog")
+    await wait_for(pilot, lambda: dialog_ready(app), what="a dialog")
     dialog = app.screen.dialog
     if isinstance(dialog, InputDialog):
         dialog.input.data = text
@@ -92,7 +92,7 @@ async def test_deleting_a_file_with_unsaved_changes_warns_and_keeps_the_window(a
         await tree.reveal(path)
         await wait_for(pilot, lambda: tree.selected_path == path, what="the file under the bar")
         app.tree_action(tree, "delete")
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the question")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the question")
         assert "unsaved changes" in app.screen.dialog._text
         await pilot.press("y")
         await wait_for(pilot, lambda: not path.exists(), what="the delete")
@@ -121,7 +121,7 @@ async def test_find_in_files_lists_matches_and_goes_to_one(addon):
     async with app.run_test(size=SIZE) as pilot:
         await wait_for(pilot, lambda: app.explorer() is not None, what="the desktop")
         app.run_command(Command.USER + 7)  # Search > Find in files
-        await wait_for(pilot, lambda: isinstance(app.screen, DialogScreen), what="the dialog")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the dialog")
         app.screen.dialog.query_input.data = "borrowed"
         await pilot.press("enter")
         await wait_for(pilot, lambda: isinstance(app.find_results_window(), FindResultsWindow)

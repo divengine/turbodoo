@@ -44,6 +44,7 @@ from turbodoo.core.lsp import clean_hover, from_snippet, plain_markup, to_offset
 from turbodoo.i18n import _, ngettext
 from turbodoo.services import lsp
 from turbodoo.services.lsp import LspSession, PythonSetup, diagnostics_in
+from turbodoo.tui import frontend
 from turbodoo.tui.completion import CARET, Completion, CompletionResult, InfoPopup, signature_lines
 from turbodoo.tui.dialogs import _Dialog, browse_into, information, shown_path
 from turbodoo.tui.windows import LocationsWindow, MessageItem
@@ -131,6 +132,7 @@ class LspMixin:
         self.python_setup = setup or PythonSetup()
         self._lsp: LspSession | None = None
         self._lsp_starting: asyncio.Future | None = None
+        self._lsp_pending: LspSession | None = None  # the session being started, stopped if Turbodoo exits meanwhile
         self._lsp_failed: str | None = None
         self._lsp_timers: dict[int, object] = {}
         self._lsp_completion_gen: dict[int, int] = {}
@@ -163,8 +165,8 @@ class LspMixin:
         session = self.lsp_session()
         if session is not None:
             return session
-        if self._lsp_failed is not None or self.folder is None:  # type: ignore[attr-defined]
-            return None
+        if self._lsp_failed is not None or self.folder is None or getattr(self, "exiting", False):  # type: ignore[attr-defined]
+            return None  # exiting: a change still on its way must not start a server again
         if self._lsp_starting is not None:
             return await asyncio.shield(self._lsp_starting)
         found = self.lsp_server()
@@ -182,9 +184,15 @@ class LspMixin:
         session = LspSession(server, command, self.folder, self.effective_setup(),  # type: ignore[attr-defined]
                              on_diagnostics=self._lsp_diagnostics, on_message=self._lsp_message,
                              on_progress=self._lsp_progress_changed)
+        self._lsp_pending = session
         with self.busy(_("Starting {name}...").format(name=server.name)):  # type: ignore[attr-defined]
             ok = await session.start()
         self._lsp_starting = None
+        if self._lsp_pending is not session:  # stopped while it started (the folder changed, Turbodoo exits)
+            await session.stop()
+            future.set_result(None)
+            return None
+        self._lsp_pending = None
         if ok:
             self._lsp = session
             self.notify(_("{name} is ready").format(name=server.name), timeout=2)  # type: ignore[attr-defined]
@@ -206,6 +214,9 @@ class LspMixin:
         for token in list(self._lsp_progress):
             self._lsp_progress_changed(token, None)
         session, self._lsp = self._lsp, None
+        pending, self._lsp_pending = self._lsp_pending, None
+        if pending is not None:  # still starting: its start ends now, and lsp_ensure discards it
+            await pending.stop()
         self._lsp_failed = None
         self._lsp_warned = False
         for window in self.editors():  # type: ignore[attr-defined]
@@ -407,7 +418,10 @@ class LspMixin:
             self.run_command(CM_LSP_DEFINITION, window)  # type: ignore[attr-defined]
 
     async def lsp_definition(self, window) -> None:
-        """F12 on a name: where the server says it is defined (Alt+Left comes back)."""
+        """F12 on a name: where the server says it is defined (Alt+Left comes back). In XML, JavaScript and a
+        manifest's file lists, Odoo's own references come first (turbodoo.tui.frontend)."""
+        if await frontend.go_to_reference(self, window):
+            return
         session, offset = await self._asked(window)
         if session is None:
             return
@@ -550,6 +564,7 @@ class LspMixin:
             return
         if dialog.setup != self.python_setup:
             self.python_setup = dialog.setup
+            self.python_setup_saved(dialog.setup)  # type: ignore[attr-defined]  # the workspace keeps it
             await self.lsp_restart()
 
 

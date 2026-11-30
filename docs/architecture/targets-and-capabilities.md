@@ -130,7 +130,8 @@ pages on 2026-11-28. **Level: documented**
 | command | options of one command | the user or a script | preference overrides; `--route`; `--credential-env` |
 
 - Turbodoo never assumes the current directory is a workspace. The user
-  opens one, either in the TUI or with a future `--workspace PATH` (#10).
+  opens one: the TUI finds it at or above the folder opened, as git finds a
+  repository, and `--workspace DIR` names it explicitly (#10, 3.7).
 - A run with no workspace works with the global settings only, for example
   to inspect a personal production instance.
 - **Choosing where an instance is stored is the user's decision.**
@@ -194,6 +195,11 @@ program, so these routes run only in a **trusted** workspace.
 - HTTP routes still work in an untrusted workspace. Their secret slot
   (5.3) is bound to the endpoint, so a workspace that names another host
   finds no stored secret for it.
+- An instance defined in the user's **global** settings is the user's own
+  file, not a workspace's: its program-running routes need no workspace
+  trust (#11). This closes a gap of the first contract, where such a route
+  could never run in a run without a workspace (`Workspace.trusted` is then
+  false). `services.instances.Inspector.trusted_for` applies it.
 
 ### 3.6 Example
 
@@ -228,6 +234,36 @@ the Commander workspace (`examples/commander`). The Commander example also
 has the user's global file (`global-settings.json`), which holds the
 production instance and the trusted-workspace list.
 
+### 3.7 The files on disk (#10)
+
+`turbodoo.services.settings` reads and writes the two files; the core only
+validates and combines what was read.
+
+| What | Rule |
+|---|---|
+| Global file | `settings.json` beside the preferences: `$XDG_CONFIG_HOME/turbodoo/`, else `~/.config/turbodoo/`; `%APPDATA%\turbodoo\` on Windows without `XDG_CONFIG_HOME`. A missing file is empty settings. |
+| Workspace | the nearest folder at or above the opened folder that holds `.turbodoo/settings.json`, or the folder of `--workspace DIR`. The current directory is never assumed: `turbodoo workspace show` looks from the folder it is given, or the current one, because that is what the command names. |
+| Reading | not UTF-8, not JSON (with line and column), a key repeated in one object, larger than 1 MiB: an `invalid_settings` problem that names the file. Then the rules of 3.3. |
+| Saving | every change reads the file again, applies the change, checks that the result reads back as the same settings (so a secret or a broken reference is never written), and replaces the file atomically (temporary file, `fsync`, rename; the old file's permissions are kept). |
+| Creating | `turbodoo workspace init [DIR]` (or Instances > Workspace > Create) writes the folder's name and the addon folders found in it (the folder itself, or its direct subfolders that hold modules), never over an existing file. |
+| Instances | saved in the scope the user chooses; a name the other scope already uses is refused. Moving one between scopes writes the new place first, then removes the old one. |
+| Trust | `turbodoo workspace trust [DIR]`, or Instances > Workspace > Trust, adds the folder (absolute, with `/`) to `trusted_workspaces`, after a confirmation in the TUI. A moved or copied workspace is another folder, untrusted again. |
+
+**Schema addition, `python` (workspace only).** Options > Python and Odoo is
+saved in the workspace, so the language server and the debugger find the same
+interpreter and source next time:
+
+```json
+"python": {"interpreter": ".venv", "odoo": "/home/dev/src/odoo", "addons": ["addons", "vendor/oca/web"]}
+```
+
+The keys are `interpreter`, `odoo`, `enterprise` and `addons` (a list). They
+are paths, with the rules of 3.4: a path inside the workspace is saved
+relative to it, so it moves with the folder. The section is refused in global
+settings. The command line's `--python`, `--odoo`, `--enterprise` and
+`--addons` win for that run. It is an optional key of schema 1: no earlier
+file changes meaning, and no release had schema 1 before it.
+
 ## 4. Instances and routes
 
 ### 4.1 `InstanceDef`
@@ -251,13 +287,20 @@ When routes report what they actually reach, a disagreement is
 |---|---|---|---|---|
 | `json2` | `url`, `insecure_http` | session, os_store, vault, env | no | `api.json2` |
 | `legacy_rpc` | `url`, `insecure_http`; `credential.account` required (a login) | session, os_store, vault, env | no | `api.legacy_rpc` |
-| `odoo_shell` | `odoo_bin` (a workspace path), `config` | system | yes | `odoo.shell` |
+| `odoo_shell` | `odoo_bin` (a workspace path), `python` (optional, #12), `config` | system | yes | `odoo.shell` |
 | `docker_exec` | `compose_file` and `service`, or `container`; `odoo_bin` (default `odoo`); `config` | system | yes | `odoo.shell` |
 | `ssh` | `host`, `user`, `port`, `odoo_bin`, `config` | system (ssh-agent, ssh config) | yes | `odoo.shell` |
 | `postgres` | refused: "direct database routes need an accepted database access policy first" | none | none | none |
 
 - The adapters of #12 build each program's arguments as an argument list,
   never as a shell string. No setting takes free-form command text.
+- `odoo_shell.python` (added by #12): the interpreter that runs `odoo_bin`.
+  `odoo-bin` starts with `#!/usr/bin/env python3`, which is rarely the
+  virtual environment Odoo is installed in, so without it the route could not
+  run a usual installation. Optional: without it `odoo_bin` runs itself.
+- An ssh `host` and `user` are names or addresses (letters, digits, `.`,
+  `-`, `_`, `:`), never starting with `-`, so neither can become an ssh
+  option such as `-oProxyCommand=...` (#12).
 - Turbodoo never stores an ssh password or a private key. The ssh route
   relies on the user's own ssh setup.
 - `RouteDef.endpoint` names where a route goes, for people and for the
@@ -350,6 +393,26 @@ real adapter exists (#11).
 - Until the vault exists, its provider (#11) answers a route set to `vault` with
   `CREDENTIAL_UNAVAILABLE`. It is never silently served by another
   provider.
+
+### 5.6 What #11 implements
+
+- `turbodoo.services.credentials.Secrets` carries out a `CredentialPlan`,
+  one per run: `session` secrets in memory, keyed by instance, route and
+  slot (two instances on one server never share one); `os_store` through the
+  optional `keyring` package, with the `fail`, `null` and `keyrings.alt`
+  (plaintext) backends refused; `env` reads only the named variable;
+  `vault` answers `credential_unavailable`.
+- A refused credential (`authentication`) drops that route's session
+  secret, so it is asked again; nothing else is forgotten.
+- Every text an adapter returns is redacted of the secrets in use before it
+  becomes a `Problem`, evidence, a notification or JSON output.
+- Instances > Manage connections lists the instances with their scope, adds,
+  edits (including moving between workspace and global settings), removes and
+  tests them; each route chooses its provider, and **Secret...** enters a
+  session secret or stores one in the OS store. The secret input shows only
+  `*`, never joins an input history, and names the instance, route,
+  endpoint, database and account. A kind without an adapter, or a stand-in,
+  is labelled "not functional".
 
 ## 6. Versions and compatibility
 
@@ -723,8 +786,101 @@ With `--json`:
 - The exit code is `0` when at least one route identified the instance,
   because the report is the result.
 - It is `1`, with `Problem`s, when nothing could be learned.
-- In this PR, the CLI, the TUI and the adapters are unchanged. Only the
-  contract exists.
+- PR #9 added only the contract; #6 implements the command, with
+  `--workspace DIR`, `--credential-env VAR` and `--timeout S`, and its
+  siblings `turbodoo instance models|modules INSTANCE` and
+  `turbodoo instance fields INSTANCE MODEL` (`--offset`, `--limit`, at most
+  500 rows a page). In the TUI, **Instances > Inspect instance** shows the
+  same report and the models, and Enter on a model its fields.
+
+### 12.1 The JSON-2 adapter (#6): what it relies on, and what was checked
+
+`turbodoo.services.json2.Json2Adapter`, standard library only (`urllib`):
+
+| Step | Request | Read in the 19.0 and 20.0 sources | Live on 19.0 |
+|---|---|---|---|
+| version | `GET /web/version`, no key | `addons/rpc/controllers/__init__.py`: `auth='none'`, `{"version_info", "version"}` (U3 for a direct server) | yes |
+| identity | `POST /json/2/res.users/context_get` | `addons/rpc/controllers/json2.py`, `auth='bearer'`; the context holds `uid` (D9) | yes, `uid` 2 |
+| database | `X-Odoo-Database` | `odoo/http` `_get_session_and_dbname`: without a session cookie, the header's database is opened if `dbfilter` allows it, else none, and then `/json/2` is a 404. An authenticated answer therefore comes from that database: the identity reports it (U8) | yes |
+| models | `ir.model` `search_count`, `search_read` (`model`, `name`, `state`, `transient`), ordered by `model` | the fields exist in both | yes, 147 models |
+| modules | `ir.module.module` `search_count`, `search_read` (`name`, `shortdesc`, `state`, `latest_version`, `author`, `application`) | the fields exist in both | yes, 1448 modules |
+| fields | `<model>/fields_get` with `attributes`; sorted and paged by Turbodoo | in both | yes |
+| errors | 401 `werkzeug.exceptions.Unauthorized` "Invalid apikey"; 403 `odoo.exceptions.AccessError`; 404 `werkzeug.exceptions.NotFound` "the model ... does not exist"; 422 | `Json2Dispatcher.handle_error`, `serialize_exception` (U1 for these names) | 401 and 404, yes |
+
+Odoo 20 differs in one point that matters here: the bearer key is checked
+with the scope `rpc` (`bearer_scope='rpc'`), where 19 asks for a key without
+scope. A key made for any RPC use works on both. **Odoo 20 was read in its
+source, not run.** `core.sessions.VERIFIED` stays empty: one manual run is
+recorded here, and an automated installation test does not exist yet.
+
+The adapter never follows a redirect, never sends a plain-HTTP key through a
+proxy, reads at most 8 MiB of an answer and never reads Odoo's `debug`
+traceback. A 404 to the probe (or a page that is not Odoo's JSON) is
+`api_unavailable`; a 404 for a model is `unsupported`; 502, 503, 504, a
+timeout and a refused connection are `network`; anything unrecognised is
+`unexpected_response`, never a permission.
+
+**Integration test procedure (non-production only).** On a disposable
+database of a local Odoo 19 or 20:
+
+1. start the server, for example `odoo-bin -c odoo.conf -d DB` on a free
+   port;
+2. create a key for a test user with `odoo-bin shell -d DB`:
+   `env['res.users.apikeys'].with_user(user).sudo()._generate(None, 'turbodoo-check', expiry)`
+   and `env.cr.commit()`, and keep it in an environment variable, never in a
+   file of the repository;
+3. write a scratch workspace whose instance has a `json2` route to
+   `http://127.0.0.1:PORT`, the database, and `credential: {"provider":
+   "env", "variable": "VAR"}`;
+4. run `turbodoo instance info|models|modules|fields ... --workspace DIR`,
+   once with a wrong key (`authentication`, exit 1) and with an unknown model
+   (`unsupported`);
+5. stop the server, and delete the key (Preferences > Account Security, or
+   `unlink()` in the shell).
+
+Done on 2026-11-30 against Odoo 19.0 (Community, `turbodoo_example`), with
+the results in the table.
+
+### 12.2 The shell adapters (#12)
+
+`turbodoo.services.shells`: `odoo_shell`, `docker_exec` and `ssh` start
+`odoo-bin shell -d <the instance's database> [-c CONFIG] --log-level=warn`:
+
+| Route | Argument list |
+|---|---|
+| `odoo_shell` | `[python] odoo_bin shell ...`, relative paths from the workspace root |
+| `docker_exec` | `docker exec -i CONTAINER odoo shell ...`, or `docker compose -f FILE exec -T SERVICE odoo shell ...` |
+| `ssh` | `ssh -o BatchMode=yes -o ConnectTimeout=10 -T [-p PORT] [-l USER] -- HOST '<quoted command>'` |
+
+- They run only when the gate allows them: a workspace that is not trusted
+  gets `not_trusted`, and nothing starts.
+- **No prompt can happen.** The program runs in a session of its own, with no
+  terminal; ssh's `BatchMode` turns its prompts off; `docker exec` gets no
+  `-t`. Odoo's shell reads a script from a standard input that is not a
+  terminal, so the standard input carries Turbodoo's own fixed, read-only
+  script and then ends. (It cannot be `/dev/null`: the shell would then run
+  nothing. Nothing the user types ever reaches it.)
+- The script prints one marked JSON line: `odoo.release`'s version,
+  `env.cr.dbname` and `env.uid` (the superuser: U7, now observed), or one
+  page of `ir.module.module`. Odoo's shell rolls the transaction back when it
+  ends; the script never commits.
+- No secret is in the arguments (shell routes use provider `system`), and the
+  child's environment lacks every credential variable the settings or
+  `--credential-env` name.
+- A timeout (the route's, 30 s by default) kills the program and whatever it
+  started; it never blocks the interface (`asyncio`).
+- Failures: a program that does not start, a timeout, or ssh's exit 255 are
+  `network`; ssh's "Permission denied" is `authentication`; docker's
+  "permission denied" on its socket is `access_denied`; any other exit is
+  `unexpected_response`, with the last line of stderr.
+- Operations: `instance info` and `instance modules --route R`. Models and
+  fields stay JSON-2 operations (9.1).
+
+Tested with fake `odoo-bin`, `docker` and `ssh` executables on `PATH`. The
+`odoo_shell` route was run on 2026-11-30 against Odoo 19.0
+(`turbodoo_example`), next to its JSON-2 route: both reported 19.0 and the
+same database, the shell as user 1, the API key as user 2, so `instance info`
+said the routes agree. Docker and ssh were not run against real hosts.
 
 ## 13. Security expectations for every implementation
 

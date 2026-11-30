@@ -1,0 +1,54 @@
+# Acceptance test catalogue
+
+The scenarios that check Turbodoo from a developer's point of view. Those marked **automated** run in CI
+on Linux, on every change; the others are proposed and not tests yet. How they are automated, run and
+reported is in [acceptance-testing.md](acceptance-testing.md).
+
+## Conventions
+
+- **IDs are stable.** An ID is never reused or renumbered; a retired scenario keeps its ID, marked
+  retired. The ranges group the scenarios by area:
+  - `AT-001`-`AT-009`: start, files, editing and exit;
+  - `AT-010`-`AT-029`: Odoo development: modules, models, fields, addons and models explorers;
+  - `AT-030`-`AT-049`: the IDE's tools: Python intelligence, the debugger, Git, frontend files;
+  - `AT-050`-`AT-069`: workspaces, connections and Odoo instances;
+  - `RT-nnn`: the real terminal: the program as installed, the keys a terminal sends, how it ends.
+- **Layer:** **J** is a user journey with Textual's Pilot; **T** is the real terminal; **J+T** is both.
+- **Expected results are observable:** on the screen, in a file, or in the processes left. A journey
+  reaches its state only through keys and the command line.
+- **Every scenario** runs on Linux, on a folder of its own with settings of its own. After Turbodoo exits,
+  no process the scenario started is left.
+
+## Start, files, editing and exit
+
+| ID | Layer | Preconditions | Actions | Expected results | Status |
+|---|---|---|---|---|---|
+| AT-001 | J | A folder with `hello.py` holding `x = 1`. | `turbodoo FOLDER/hello.py`; type `# note`, Enter; F2; Alt+X. Open it again. | The window names `hello.py`; after F2 the file starts with `# note`; Turbodoo exits. Opened again, the line shows with no unsaved mark. | **automated** |
+| RT-001 | T | As AT-001, in a 120x34 terminal, with the installed `turbodoo`. | The same as AT-001's first part. | As AT-001, plus: the screen is drawn, Turbodoo says `Saved hello.py`, the exit code is 0, no process is left. | **automated** |
+| RT-002 | T | basedpyright and debugpy; a folder with `loop.py`, which runs until stopped. | `turbodoo --python PY FOLDER/loop.py`; Ctrl+F9; Alt+X while it runs. | The program runs under debugpy and its output shows; Turbodoo exits with 0 within 15 s; no process is left: not the program, debugpy nor the language server. | **automated** |
+| AT-002 | J | A folder with two files, one modified and not saved. | Alt+X; answer No; Alt+X; answer Yes. | Asked once per unsaved file; No keeps Turbodoo open; Yes writes the file. | proposed |
+
+## Odoo development
+
+| ID | Layer | Preconditions | Actions | Expected results | Status |
+|---|---|---|---|---|---|
+| AT-010 | J | An empty addons folder. | `turbodoo ADDONS`; File > New Odoo module; the technical name, display name, author and model `library.book`; Preview; Generate. | Nothing is on disk while the preview shows; then the manifest (a literal, Odoo 19 version), model, `ir.model.access.csv` and views are written and parse; the model is open in front. | **automated** |
+| AT-011 | J | An Odoo 19 module `library` as AT-010 makes it. | `turbodoo ADDONS/library/models/library_book.py`; File > Add fields to model; Name `isbn`; Add field; Preview; Apply. | The diff adds `isbn = fields.Char()` to the model and the field to the list and form views; nothing changes before Apply; after it the model keeps every line it had, parses, and the editor shows the field. | **automated** |
+| AT-012 | J | `library` (`library.book`, `library.author`) and `library_extra`, which extends `library.book`. | `turbodoo ADDONS`; Window > Odoo models; type `book`; Home, Down, Right; Enter. | The modules with the models they define (M) and extend (E); the filter keeps the matches; unfolded, the model shows its fields, its extender and its relations; Enter opens its source. | **automated** |
+| AT-013 | J | `tests/fixtures/addons`, plus an addon whose manifest is a call that would write a file, and one whose manifest is not Python. | `turbodoo addons --json ADDONS`; `turbodoo addons ADDONS`. | Exit code 0; every addon is listed, the two bad manifests with their diagnostics; the file the call would write does not exist. | **automated** |
+
+## The IDE's tools
+
+| ID | Layer | Preconditions | Actions | Expected results | Status |
+|---|---|---|---|---|---|
+| AT-030 | J | basedpyright; `fields_demo.py` with a class `Fields` (`Char`, `Chars`) and `use.py` importing it. | `turbodoo FOLDER/use.py`; type `Fields.Ch`; Ctrl+Space; Esc; Edit > Complete; Enter; F2. | Each request lists `Char`; Enter writes `Fields.Char`; the saved file ends with `Fields.Char`, with no space typed by Ctrl+Space. | **automated** |
+| AT-040 | J | debugpy; `invoice.py` (`subtotal` called by `total`); this Python as the interpreter. | Ctrl+G 5; Ctrl+F8; Ctrl+F9; F8; Run > Clear all breakpoints; Ctrl+F9; Alt+X. | Stops at line 5 with the call stack `subtotal` from `total` and `quantity = 2`; F8 stops at line 6; then it runs to its end and the Output shows `total 35`; no process is left. | **automated** |
+| AT-031 | J | `tests/fixtures/addons` (`library_web_extra` extends `library_web`'s form view). | `turbodoo ADDONS/library_web_extra/views/library_book_views.xml`; Ctrl+F `library_web.view_library_book_form`; F12; Alt+Left. | The Outline lists the view; F12 opens `library_web`'s views at `view_library_book_form`; Alt+Left comes back. | **automated** |
+| AT-041 | J | A Git repository with a committed file. | Edit and save it; Git > Changes; Git > Commit with a message. | The change is listed with its diff; after the commit the list is empty and Git > History shows the message. | proposed |
+
+## Workspaces, connections and instances
+
+| ID | Layer | Preconditions | Actions | Expected results | Status |
+|---|---|---|---|---|---|
+| AT-050 | J | A folder `acme` with `addons/library` and no `.turbodoo`. | `turbodoo acme`; Instances > Workspace; Create workspace; Instances > Workspace; OK; Alt+X; `turbodoo workspace show --json acme`. | First no workspace, with Create offered; then `acme/.turbodoo/settings.json` names `acme` with the source `addons`, and the command line reads it back. | **automated** |
+| AT-051 | J | A fake JSON-2 server on 127.0.0.1. | Instances > Manage connections: add an instance with a JSON-2 route and a session secret; Test. | The test reports the version and the user; the secret is in no file, message or log. | proposed |
