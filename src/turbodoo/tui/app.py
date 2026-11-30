@@ -92,7 +92,7 @@ from turbodoo.tui.dialogs import (
     shown_path,
 )
 from turbodoo.tui.editor import EditorWindow
-from turbodoo.tui.explorer import TREE_HINT, ExplorerWindow
+from turbodoo.tui.explorer import ExplorerWindow
 from turbodoo.tui.explorer_ops import ExplorerMixin
 from turbodoo.tui.findfiles import FindInFilesMixin, FindResultsWindow
 from turbodoo.tui.debug import (
@@ -418,7 +418,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             return
         active = self.active_window()
         if isinstance(active, ExplorerWindow):
-            status.set_hint(TREE_HINT)
+            status.set_hint(active.explorer_tree.hint())
         elif isinstance(active, OutlineWindow):
             status.set_hint(OutlineWindow.HINT)
         elif isinstance(active, (LocationsWindow, CallStackWindow, VariablesWindow)) and getattr(active, "HINT", None):

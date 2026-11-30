@@ -6,6 +6,7 @@ Commands:
 - ``turbodoo [PATH]`` or ``turbodoo tui [PATH]``: the terminal user interface, with the folder (or the
   file, in its folder) ``PATH`` open;
 - ``turbodoo about [--json]``: what Turbodoo is and what it runs on;
+- ``turbodoo addons [PATH] [--json] [--files]``: the Odoo addons in a folder, read without running anything;
 - ``turbodoo --version`` and ``turbodoo --help``.
 
 Exit codes are stable (scripts may rely on them):
@@ -40,6 +41,8 @@ PALETTES = ["turbo-pascal", "turbo-c", "free-pascal", "modern-dark", "phosphor-w
             "phosphor-green-black", "phosphor-amber", "phosphor-amber-black"]
 DEPTHS = ["auto", "truecolor", "256", "16"]
 
+COMMAND_NAMES = ("about", "addons", "tui")  # a folder with one of these names is opened with: turbodoo tui NAME
+
 EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
@@ -56,6 +59,11 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     about_cmd = commands.add_parser("about", help=_("show what Turbodoo is and what it runs on"))
     about_cmd.add_argument("--json", action="store_true", help=_("print the result as JSON"))
+    addons_cmd = commands.add_parser("addons", help=_("list the Odoo addons in a folder (no server, nothing run)"))
+    addons_cmd.add_argument("path", nargs="?", type=Path, default=Path("."),
+                            help=_("a folder of addons, a repository, or one addon (default: here)"))
+    addons_cmd.add_argument("--json", action="store_true", help=_("print the result as JSON"))
+    addons_cmd.add_argument("--files", action="store_true", help=_("with --json: every file of each group"))
     tui_cmd = commands.add_parser("tui", help=_("start the terminal user interface (the default)"))
     tui_cmd.add_argument("path", nargs="?", type=Path, help=_("a folder of Odoo addons (or a file) to open"))
     tui_cmd.add_argument("--palette", choices=PALETTES,
@@ -78,6 +86,21 @@ def run_about(as_json: bool, out: TextIO) -> int:
         out.write(json.dumps(info.to_dict(), ensure_ascii=False, indent=2) + "\n")
     else:
         out.write("\n".join(about_lines(info)) + "\n")
+    return EXIT_OK
+
+
+def run_addons(path: Path, as_json: bool, files: bool, out: TextIO, err: TextIO) -> int:
+    from turbodoo.core.addons import Code, inventory_lines
+    from turbodoo.services.addons import scan
+
+    inventory = scan(path)
+    if any(d.code is Code.NOT_FOUND for d in inventory.diagnostics):
+        err.write(_("turbodoo: {path}: not a folder").format(path=path) + "\n")
+        return EXIT_USAGE
+    if as_json:
+        out.write(json.dumps(inventory.to_dict(files=files), ensure_ascii=False, indent=2) + "\n")
+    else:
+        out.write("\n".join(inventory_lines(inventory)) + "\n")
     return EXIT_OK
 
 
@@ -113,7 +136,7 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     err = err if err is not None else sys.stderr
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and not argv[0].startswith("-") and argv[0] not in ("about", "tui") and Path(argv[0]).exists():
+    if argv and not argv[0].startswith("-") and argv[0] not in COMMAND_NAMES and Path(argv[0]).exists():
         argv.insert(0, "tui")  # turbodoo PATH: the TUI on that folder
     try:
         args = parser.parse_args(argv)
@@ -122,6 +145,8 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     try:
         if args.command == "about":
             return run_about(args.json, out)
+        if args.command == "addons":
+            return run_addons(args.path, args.json, args.files, out, err)
         setup, problems = python_setup(args)
         if problems:
             for problem in problems:
