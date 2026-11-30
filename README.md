@@ -54,6 +54,9 @@ turbodoo about --json    # the same, as JSON
 turbodoo workspace init [DIR]           # create DIR/.turbodoo/settings.json: a workspace
 turbodoo workspace show [DIR] [--json]  # its sources and instances, and the global ones
 turbodoo workspace trust [DIR]          # let its shell, docker and ssh routes run programs
+turbodoo instance info NAME [--workspace DIR] [--json]   # version, database and user of each route
+turbodoo instance models|modules NAME [--offset N] [--limit N]
+turbodoo instance fields NAME MODEL
 turbodoo --version
 turbodoo --help
 ```
@@ -218,6 +221,15 @@ and the **Outline** of the active Python file at the right.
   **environment variable** you name (for automation), or **system** for
   shell routes (docker permissions, your ssh agent). Secrets never go into
   settings, messages or logs. An encrypted vault is planned.
+- **Instances** (**Instances > Inspect instance**, `turbodoo instance`):
+  read-only metadata of a running Odoo 19 or 20 through its **JSON-2 API**
+  and an API key: the version, the database and the key's user, then the
+  models, a model's fields and the modules, a bounded page at a time.
+  Errors say what happened (`authentication`, `access_denied`,
+  `api_unavailable`, `network`, `unsupported`...), never with the key. Tried
+  on a local Odoo 19.0; Odoo 20 is implemented from its source and not yet
+  run against. No record is ever written. The API needs an Odoo plan that
+  includes it (on Odoo Online, the Custom plan).
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,

@@ -779,8 +779,60 @@ With `--json`:
 - The exit code is `0` when at least one route identified the instance,
   because the report is the result.
 - It is `1`, with `Problem`s, when nothing could be learned.
-- In this PR, the CLI, the TUI and the adapters are unchanged. Only the
-  contract exists.
+- PR #9 added only the contract; #6 implements the command, with
+  `--workspace DIR`, `--credential-env VAR` and `--timeout S`, and its
+  siblings `turbodoo instance models|modules INSTANCE` and
+  `turbodoo instance fields INSTANCE MODEL` (`--offset`, `--limit`, at most
+  500 rows a page). In the TUI, **Instances > Inspect instance** shows the
+  same report and the models, and Enter on a model its fields.
+
+### 12.1 The JSON-2 adapter (#6): what it relies on, and what was checked
+
+`turbodoo.services.json2.Json2Adapter`, standard library only (`urllib`):
+
+| Step | Request | Read in the 19.0 and 20.0 sources | Live on 19.0 |
+|---|---|---|---|
+| version | `GET /web/version`, no key | `addons/rpc/controllers/__init__.py`: `auth='none'`, `{"version_info", "version"}` (U3 for a direct server) | yes |
+| identity | `POST /json/2/res.users/context_get` | `addons/rpc/controllers/json2.py`, `auth='bearer'`; the context holds `uid` (D9) | yes, `uid` 2 |
+| database | `X-Odoo-Database` | `odoo/http` `_get_session_and_dbname`: without a session cookie, the header's database is opened if `dbfilter` allows it, else none, and then `/json/2` is a 404. An authenticated answer therefore comes from that database: the identity reports it (U8) | yes |
+| models | `ir.model` `search_count`, `search_read` (`model`, `name`, `state`, `transient`), ordered by `model` | the fields exist in both | yes, 147 models |
+| modules | `ir.module.module` `search_count`, `search_read` (`name`, `shortdesc`, `state`, `latest_version`, `author`, `application`) | the fields exist in both | yes, 1448 modules |
+| fields | `<model>/fields_get` with `attributes`; sorted and paged by Turbodoo | in both | yes |
+| errors | 401 `werkzeug.exceptions.Unauthorized` "Invalid apikey"; 403 `odoo.exceptions.AccessError`; 404 `werkzeug.exceptions.NotFound` "the model ... does not exist"; 422 | `Json2Dispatcher.handle_error`, `serialize_exception` (U1 for these names) | 401 and 404, yes |
+
+Odoo 20 differs in one point that matters here: the bearer key is checked
+with the scope `rpc` (`bearer_scope='rpc'`), where 19 asks for a key without
+scope. A key made for any RPC use works on both. **Odoo 20 was read in its
+source, not run.** `core.sessions.VERIFIED` stays empty: one manual run is
+recorded here, and an automated installation test does not exist yet.
+
+The adapter never follows a redirect, never sends a plain-HTTP key through a
+proxy, reads at most 8 MiB of an answer and never reads Odoo's `debug`
+traceback. A 404 to the probe (or a page that is not Odoo's JSON) is
+`api_unavailable`; a 404 for a model is `unsupported`; 502, 503, 504, a
+timeout and a refused connection are `network`; anything unrecognised is
+`unexpected_response`, never a permission.
+
+**Integration test procedure (non-production only).** On a disposable
+database of a local Odoo 19 or 20:
+
+1. start the server, for example `odoo-bin -c odoo.conf -d DB` on a free
+   port;
+2. create a key for a test user with `odoo-bin shell -d DB`:
+   `env['res.users.apikeys'].with_user(user).sudo()._generate(None, 'turbodoo-check', expiry)`
+   and `env.cr.commit()`, and keep it in an environment variable, never in a
+   file of the repository;
+3. write a scratch workspace whose instance has a `json2` route to
+   `http://127.0.0.1:PORT`, the database, and `credential: {"provider":
+   "env", "variable": "VAR"}`;
+4. run `turbodoo instance info|models|modules|fields ... --workspace DIR`,
+   once with a wrong key (`authentication`, exit 1) and with an unknown model
+   (`unsupported`);
+5. stop the server, and delete the key (Preferences > Account Security, or
+   `unlink()` in the shell).
+
+Done on 2026-11-30 against Odoo 19.0 (Community, `turbodoo_example`), with
+the results in the table.
 
 ## 13. Security expectations for every implementation
 

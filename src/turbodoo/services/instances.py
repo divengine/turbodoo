@@ -50,7 +50,9 @@ DEFAULT_TIMEOUT = 30.0
 
 def default_adapters() -> dict[RouteKind, Adapter]:
     """The adapters of this version, by route kind. A kind without one cannot be probed or used."""
-    return {}
+    from turbodoo.services.json2 import Json2Adapter  # noqa: PLC0415 - loaded with the first inspector
+
+    return {RouteKind.JSON2: Json2Adapter()}
 
 
 @dataclass(frozen=True)

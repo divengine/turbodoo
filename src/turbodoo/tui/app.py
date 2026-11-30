@@ -5,7 +5,7 @@
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
 # the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); the Instances menu
-# (turbodoo.tui.workspace, turbodoo.tui.connections); no Div, PHP, web or MCP features.
+# (turbodoo.tui.workspace, turbodoo.tui.connections, turbodoo.tui.instances); no Div, PHP, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -147,6 +147,7 @@ from turbodoo.tui.shell import DropMenuBar, HintStatusLine
 from turbodoo.tui.windows import LocationsWindow
 from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
 from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
+from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
 
 (CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND, CM_REPLACE, CM_FIND_AGAIN, CM_FIND_IN_FILES, CM_GOTO_LINE,
  CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL, CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n
@@ -201,7 +202,7 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  WorkspaceMixin, ConnectionsMixin, Application):
+                  WorkspaceMixin, ConnectionsMixin, InstancesMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -360,7 +361,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("File h~i~story"), CM_GIT_FILE_HISTORY)),
             SubMenu(_("~I~nstances"),
                     MenuItem(_("~W~orkspace..."), CM_WORKSPACE),
-                    MenuItem(_("~M~anage connections..."), CM_CONNECTIONS)),
+                    MenuItem(_("~M~anage connections..."), CM_CONNECTIONS),
+                    Separator(),
+                    MenuItem(_("~I~nspect instance..."), CM_INSPECT)),
             SubMenu(_("~W~indow"),
                     MenuItem(_("~E~xplorer"), CM_EXPLORER, "Ctrl+B"),
                     MenuItem(_("~O~utline"), CM_OUTLINE, "Alt+L"),
@@ -432,7 +435,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             status.set_hint(OutlineWindow.HINT)
         elif isinstance(active, (LocationsWindow, CallStackWindow, VariablesWindow)) and getattr(active, "HINT", None):
             status.set_hint(self.debug_hint() or type(active).HINT)
-        elif isinstance(active, (_GitWindow, DiffWindow)):
+        elif isinstance(active, (_GitWindow, DiffWindow, InstanceWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
             status.set_hint(WelcomeWindow.HINT)
@@ -569,7 +572,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                 self._place(window, regions["variables"])
             elif isinstance(window, (LocationsWindow, GitLogWindow)):
                 self._place(window, regions["results"])
-            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow)) and self.editor_layout == "stack":
+            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow, InstanceWindow)) and self.editor_layout == "stack":
                 self._place(window, regions["editor"])
         if self.editor_layout == "tile":
             self.desktop.tile(regions["editor"])
@@ -1064,6 +1067,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.workspace_command(command, info)
         elif command in CONNECTION_COMMANDS:
             await self.connections_command(command, info)
+        elif command in INSTANCE_COMMANDS:
+            await self.instances_command(command, info)
         elif command in GIT_COMMANDS:
             await self.git_command(command)
         elif command in LSP_COMMANDS:

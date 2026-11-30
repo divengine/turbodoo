@@ -7,6 +7,8 @@ Commands:
   file, in its folder) ``PATH`` open;
 - ``turbodoo about [--json]``: what Turbodoo is and what it runs on;
 - ``turbodoo workspace show|init|trust [DIR]``: a workspace's settings (``turbodoo.cli.workspace``);
+- ``turbodoo instance info|models|fields|modules INSTANCE``: a configured Odoo instance, read-only
+  (``turbodoo.cli.instance``);
 - ``turbodoo --version`` and ``turbodoo --help``.
 
 Exit codes are stable (scripts may rely on them):
@@ -33,6 +35,7 @@ from typing import TextIO
 
 from turbodoo import __version__
 from turbodoo.core.about import about_lines
+from turbodoo.cli import instance as instance_cli
 from turbodoo.cli import workspace as workspace_cli
 from turbodoo.i18n import _
 from turbodoo.services.about import about
@@ -76,6 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
     python.add_argument("--addons", type=Path, metavar="DIR", action="append", default=[],
                         help=_("a folder of custom addons (repeat it for more)"))
     workspace_cli.add_parser(commands)
+    instance_cli.add_parser(commands)
     return parser
 
 
@@ -136,6 +140,8 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
             return run_about(args.json, out)
         if args.command == "workspace":
             return workspace_cli.run(args, out, err)
+        if args.command == "instance":
+            return instance_cli.run(args, out, err)
         setup, problems = python_setup(args)
         if problems:
             for problem in problems:
