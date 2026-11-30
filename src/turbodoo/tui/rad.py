@@ -235,6 +235,8 @@ class FieldsDialog(_RadDialog):
     FieldsDialog { width: 84; height: 33; }
     FieldsDialog InputLine { width: 1fr; }
     FieldsDialog .rad-row { height: 1; }
+    FieldsDialog .rad-row Label { width: auto; margin-right: 1; }
+    FieldsDialog .rad-row InputLine { margin-right: 2; }
     FieldsDialog .rad-fields { color: $text; background: $surface; height: 3; }
     FieldsDialog .dlg-hint { color: $text-muted; background: $surface; height: 2; }
     """
@@ -342,7 +344,8 @@ class FieldsDialog(_RadDialog):
             line.refresh()
         self.show_added()
         self.hint.update(_("{name} kept. Type the next one, or Preview.").format(name=spec.name))
-        self.name_line.focus()
+        # after the button's own focus change (Alt+A focuses Add field): Enter then means Preview, not Add again
+        self.call_after_refresh(self.name_line.focus)
         return True
 
     def on_command_message(self, message) -> None:

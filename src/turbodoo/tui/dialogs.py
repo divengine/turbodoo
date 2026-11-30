@@ -107,7 +107,11 @@ class _Dialog(Dialog):
 
     def on_key(self, event: events.Key) -> None:
         # Enter in an input line or a cluster presses the default button, as in Turbo Vision.
-        if event.key == "enter" and isinstance(self.current, (InputLine, Cluster, HistoryInput)):
+        # The widget with the focus counts: ``current`` can still name a button that a hotkey pressed (Alt+A
+        # pressing Add field, then focusing a line again), and Enter would press that button a second time.
+        focused = self.screen.focused if self.is_attached else None
+        if event.key == "enter" and isinstance(focused if focused is not None else self.current,
+                                               (InputLine, Cluster, HistoryInput)):
             default = next((b for b in self.query(Button) if b.is_default), None)
             if default is not None:
                 event.stop()

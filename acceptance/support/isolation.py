@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
+FIXTURES = REPO / "tests" / "fixtures"  # synthetic addons, shared with the unit tests
 MARK = "TURBODOO_ACCEPTANCE_RUN"
 
 
@@ -54,6 +54,6 @@ def sandbox(tmp_path: Path, name: str = "project") -> Sandbox:
 
 
 def copy_fixture(box: Sandbox, fixture: str) -> Path:
-    """``acceptance/support/fixtures/<fixture>`` (synthetic, made for the tests) into the sandbox's project."""
+    """``tests/fixtures/<fixture>`` (synthetic, made for the tests) into the sandbox's project."""
     shutil.copytree(FIXTURES / fixture, box.root, dirs_exist_ok=True)
     return box.root
