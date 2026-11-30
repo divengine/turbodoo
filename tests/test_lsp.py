@@ -255,3 +255,51 @@ async def test_f12_alt_left_references_and_problems_in_the_editor(odoo: PythonSe
         session = app.lsp_session()
         await app.lsp_stop()
         assert not session.running
+
+
+@needs_server
+async def test_ctrl_space_completes_however_the_terminal_reports_it(odoo: PythonSetup):
+    """#26: a terminal reports Ctrl+Space as NUL (ctrl+@), as CSI u (ctrl+space), or with xterm's modifyOtherKeys
+    as ctrl+space *with the character " "*, which the editor typed as a space. Each opens the list and types
+    nothing; so do Ctrl+N and Edit > Complete. Outside Python a message says why there is no list."""
+    from textual import events
+
+    from turbodoo.tui.app import CM_COMPLETE, TurbodooApp
+
+    member = odoo.addons[0] / "library" / "models" / "member.py"
+    app = TurbodooApp(member, python=odoo)
+    async with app.run_test(size=(150, 44)) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        editor = app.editors()[0].editor
+        await wait_for(pilot, lambda: app.lsp_session() is not None, timeout=60, what="the language server")
+        editor.focus()
+        await wait_for(pilot, lambda: editor.has_focus, what="the editor's focus")
+        editor.go_to(5, len("    name = fields.Ch"))
+        text = editor.text
+        for key, character in (("ctrl+space", " "), ("ctrl+space", None), ("ctrl+@", "\x00"), ("ctrl+n", "\x0e"),
+                               ("menu", None)):
+            if key == "menu":
+                app.run_command(CM_COMPLETE)
+            else:
+                app.post_message(events.Key(key, character))  # as the driver posts what the terminal sent
+            await wait_for(pilot, lambda: editor.completing, timeout=30, what=f"the completion list after {key}")
+            assert "Char" in [c.label for c in editor._popup.items], key
+            assert editor.text == text, f"{key} typed into the text"
+            await pilot.press("escape")
+            await wait_for(pilot, lambda: not editor.completing, what="the list closed")
+        await app.lsp_stop()
+
+
+async def test_complete_outside_python_says_why(tmp_path: Path):
+    from turbodoo.tui.app import TurbodooApp
+
+    notes = write(tmp_path / "notes.txt", "hello\n")
+    app = TurbodooApp(notes)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        editor = app.editors()[0].editor
+        editor.focus()
+        await wait_for(pilot, lambda: editor.has_focus, what="the editor's focus")
+        await pilot.press("ctrl+space")
+        await wait_for(pilot, lambda: any("Python" in str(n.message) for n in app._notifications), what="the message")
+        assert editor.text == "hello\n"

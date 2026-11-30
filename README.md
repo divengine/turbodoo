@@ -119,7 +119,7 @@ and the **Outline** of the active Python file at the right.
   few seconds. This first slice never discards changes, amends, switches,
   merges or deletes branches, stashes, or talks to a remote.
 - **Python intelligence** (through basedpyright): completions open as you
-  type (Ctrl+Space asks), with the documentation of the selected one beside
+  type (Ctrl+Space, Ctrl+N or Edit > Complete asks), with the documentation of the selected one beside
   the list, and a call's signature over the line. **F12** (or **Ctrl+click**,
   where the terminal reports Ctrl with the mouse) goes to a definition, also
   into the configured Odoo source; **Alt+Left** comes back. **Shift+F12**
@@ -211,7 +211,7 @@ and the **Outline** of the active Python file at the right.
 | Shift+F12 | Search > Find references |
 | Ctrl+F1 | Search > Symbol information |
 | Alt+Left | Search > Go back |
-| Ctrl+Space | complete the name under the cursor |
+| Ctrl+Space, Ctrl+N | Edit > Complete (Ctrl+N where the terminal does not pass Ctrl+Space on) |
 | Ctrl+F9 | Run > Run (debug to the next breakpoint; go on from one) |
 | F7, F8, Shift+F8 | Run > Trace into, Step over, Step out |
 | Ctrl+F2 | Run > Program reset (end the program being debugged) |

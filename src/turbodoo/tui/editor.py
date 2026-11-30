@@ -40,6 +40,7 @@ from textual_vision.constants import Command, OptionFlag
 from textual_vision.events import CommandMessage
 from textual_vision.group import TVViewMixin
 
+from turbodoo.i18n import _
 from turbodoo.services.files import SourceFile, Stamp
 from turbodoo.tui import themes
 from turbodoo.tui.completion import CARET, CompletionPopup, CompletionResult, InfoPopup
@@ -87,6 +88,11 @@ def language_for(path: Path | None) -> str | None:
     return LANGUAGES.get(path.suffix.lower()) if path is not None else None
 
 
+# Ctrl+Space as terminals report it: NUL (ctrl+@), CSI u (ctrl+space) or xterm's modifyOtherKeys, which also
+# gives the character " " (so TextArea would type it); Ctrl+N wherever Ctrl+Space never arrives (#26).
+COMPLETE_KEYS = ("ctrl+space", "ctrl+@", "ctrl+n")
+
+
 class CodeEditor(TextArea, TVViewMixin):
     """One file's text, highlighted, as a selectable Turbo Vision view."""
 
@@ -95,7 +101,7 @@ class CodeEditor(TextArea, TVViewMixin):
     """
     BINDINGS = [
         Binding("ctrl+a", "select_all", "Select all", show=False),  # TextArea's ctrl+a is Home
-        Binding("ctrl+space,ctrl+@", "complete", "Complete", show=False),
+        Binding("ctrl+space,ctrl+@,ctrl+n", "complete", "Complete", show=False),
     ]
 
     def __init__(self, text: str, *, path: Path | None, read_only: bool = False, classes: str | None = None) -> None:
@@ -148,6 +154,11 @@ class CodeEditor(TextArea, TVViewMixin):
     async def _on_key(self, event: events.Key) -> None:
         """Enter keeps the line's indentation (one level more after a ``:``); Esc stays in the editor.
         While the completion list shows, Up/Down/PgUp/PgDn move in it, Enter/Tab accept, Esc closes it."""
+        if event.key in COMPLETE_KEYS:  # before TextArea, which would type the space some terminals report with it
+            event.stop()
+            event.prevent_default()
+            self.action_complete()
+            return
         if self.read_only:
             return
         if self.hover_shown:
@@ -261,6 +272,10 @@ class CodeEditor(TextArea, TVViewMixin):
         return self._popup is not None and self._popup.display and self._popup.result is not None
 
     def action_complete(self) -> None:
+        """Ctrl+Space, Ctrl+N or Edit > Complete: the list now, or a message saying why there is none."""
+        if not self.intelligent:
+            self.app.notify(_("Completion is for Python files that can be edited."), timeout=3)
+            return
         self.update_completion(explicit=True)
 
     def _caret_index(self) -> int | None:

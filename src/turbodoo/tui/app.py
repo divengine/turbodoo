@@ -27,7 +27,8 @@ F7, F8, Shift+F8   Run > Trace into, Step over, Step out (F7 / F8 start the prog
 Ctrl+F2            Run > Program reset (end the program being debugged)
 Ctrl+F8            Run > Toggle breakpoint (also a click on the line number)
 Ctrl+F3            Run > Call stack
-Ctrl+Space         complete the name under the cursor (the list also opens by itself as you type)
+Ctrl+Space         Edit > Complete: the name under the cursor (the list also opens by itself as you type);
+                   Ctrl+N where the terminal does not pass Ctrl+Space on
 F5, F6, Shift+F6   Window > Zoom, Next, Previous; Alt+1..9 the window of that number
 Ctrl+B, Alt+L      Window > Explorer, Outline
 Alt+F3, Ctrl+W     close the active window (asking about unsaved changes)
@@ -145,7 +146,8 @@ from turbodoo.tui.shell import DropMenuBar, HintStatusLine
 from turbodoo.tui.windows import LocationsWindow
 
 (CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND, CM_REPLACE, CM_FIND_AGAIN, CM_FIND_IN_FILES, CM_GOTO_LINE,
- CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL, CM_COLORS, CM_ICONS) = (Command.USER + n for n in range(1, 15))
+ CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL, CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n
+                                                                              for n in range(1, 16))
 
 # The names key bindings use, and the commands they post.
 COMMANDS: dict[str, int] = {
@@ -311,7 +313,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("~C~opy"), Command.COPY, "Ctrl+C"),
                     MenuItem(_("~P~aste"), Command.PASTE, "Ctrl+V"),
                     Separator(),
-                    MenuItem(_("Select ~a~ll"), CM_SELECT_ALL, "Ctrl+A")),
+                    MenuItem(_("Select ~a~ll"), CM_SELECT_ALL, "Ctrl+A"),
+                    Separator(),
+                    MenuItem(_("C~o~mplete"), CM_COMPLETE, "Ctrl+Space")),
             SubMenu(_("~S~earch"),
                     MenuItem(_("~F~ind..."), CM_FIND, "Ctrl+F"),
                     MenuItem(_("~R~eplace..."), CM_REPLACE, "Ctrl+R"),
@@ -1095,6 +1099,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             editor.editor.action_paste()
         elif command == CM_SELECT_ALL:
             editor.editor.select_all()
+        elif command == CM_COMPLETE:
+            editor.editor.focus()
+            editor.editor.action_complete()
 
 
 def run(path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
