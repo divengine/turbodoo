@@ -49,6 +49,10 @@ interpreter: the program's environment needs nothing installed.
 turbodoo ~/src/my-addons # the interface, with a folder of addons open (also: turbodoo tui PATH)
 turbodoo path/to/model.py  # that file, in the folder of its addons
 turbodoo                 # the interface, nothing open yet (File > Open Folder, Ctrl+O)
+turbodoo addons PATH     # the Odoo addons in a folder: manifests, file groups, problems
+turbodoo addons PATH --json [--files]  # the same, as JSON (every file with --files)
+turbodoo models PATH     # the Odoo models of those addons, by module (static: from the source)
+turbodoo models PATH sale.order --depth 2 [--incoming] [--json]  # one model: fields, extenders, relations
 turbodoo about           # what Turbodoo is and what it runs on
 turbodoo about --json    # the same, as JSON
 turbodoo --version
@@ -87,7 +91,46 @@ and the **Outline** of the active file at the right.
   Ctrl+V** cut, copy and paste, **Ctrl+R** refresh, **Alt+F10** or a right
   click the local menu (also *Move to...*); drag a file onto a folder to move
   it. Open editors follow a renamed or moved file. Nothing is created, moved
-  or deleted outside the open folder.
+  or deleted outside the open folder. An Odoo addon's folder is marked `♦`
+  with its manifest's version; with the bar on it, the status line sums the
+  addon up (name, dependencies, files by group, the first problem).
+- **Addon inventory** (`turbodoo addons PATH`, and the Explorer's marks): the
+  addons under a folder of addons, a repository or one addon, found by their
+  `__manifest__.py`, at most four folders down. A manifest is read as a
+  literal with `ast.literal_eval` and never run; one that is not a literal
+  (a call, a name) is reported, not executed. For each addon: its name,
+  version, dependencies, `data`, `demo` and `assets`, its files grouped
+  (python, tests, xml, csv, security, static, i18n, other), and diagnostics
+  with stable codes: a manifest that is not Python, not a literal or not a
+  dict, a missing `name` or `__init__.py`, a key of the wrong type, a listed
+  file that is not there, an addon inside an addon, an `__openerp__.py`-only
+  folder, a nested git repository, a folder that cannot be listed, two
+  addons with one name, and dependencies that are not in the folder (an
+  `info`: they may be in another addons path). It checks structure, not
+  whether Odoo will install the module. No server is needed and nothing is
+  written.
+- **Odoo models** (**Window > Odoo models**, and `turbodoo models PATH
+  [MODEL]`): the models of the open folder's addons, read from their Python
+  with `ast` (never imported or run) in the background. The window lists the
+  modules, each with the models it defines (`M`) and extends (`E`); typing
+  filters by module, technical name or description. Right unfolds a model:
+  its fields (type, comodel, related, compute, inverse, the module whose
+  declaration counts, in the addons' dependency order), the fields it copies
+  from its `_inherit` parents, the addons that extend it, its relations
+  (relational fields, `_inherits`, parents), each unfolding once more into
+  the target's relations (two steps at most: a neighbourhood, never the whole
+  graph), the fields of other models that point to it, and what stayed
+  unresolved. Enter on a model, a field, an extension or a relation opens
+  the source at that line; Ctrl+R reads the folder again. `_name`,
+  `_inherit` (a string or a list), `_inherits`, `_description`, abstract and
+  transient models and Python subclasses of model classes are understood.
+  Static reading has limits, and they are shown rather than guessed: a model
+  that is only extended (its definition is in an addon outside the folder:
+  open the Odoo checkout, or a folder holding both, to resolve `base`), a
+  comodel, parent or `_inherits` target that is not there, and an `_name`
+  computed at import time. Tests, migrations and files that never mention
+  `_name` or `_inherit` are not parsed; Odoo Community 19's 640 addons are
+  read in about 5 seconds.
 - **Editor**: highlighting for Python, XML, HTML, JavaScript, CSS, SCSS and
   others, with QWeb's `<t>` and `t-*` directives marked in XML and HTML (SCSS
   uses the CSS grammar: its `$variables` are coloured, its syntax is not

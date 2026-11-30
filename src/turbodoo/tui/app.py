@@ -4,7 +4,8 @@
 # _free_number, action_window, _initial_query, search_dialog, search, _replace, _select_in),
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
-# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); Add model and Add fields (turbodoo.tui.rad); no Div, PHP, web or MCP features.
+# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); Add model and Add
+# fields (turbodoo.tui.rad); Window > Odoo models (turbodoo.tui.models); no Div, PHP, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -92,7 +93,7 @@ from turbodoo.tui.dialogs import (
     shown_path,
 )
 from turbodoo.tui.editor import EditorWindow
-from turbodoo.tui.explorer import TREE_HINT, ExplorerWindow
+from turbodoo.tui.explorer import ExplorerWindow
 from turbodoo.tui.explorer_ops import ExplorerMixin
 from turbodoo.tui.findfiles import FindInFilesMixin, FindResultsWindow
 from turbodoo.tui.debug import (
@@ -139,6 +140,7 @@ from turbodoo.tui.git import (
     GitMixin,
     _GitWindow,
 )
+from turbodoo.tui.models import CM_MODELS, ModelsMixin, ModelsWindow
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
@@ -199,7 +201,7 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  RadMixin, Application):
+                  RadMixin, ModelsMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -361,6 +363,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("~O~utline"), CM_OUTLINE, "Alt+L"),
                     MenuItem(_("Find ~r~esults"), CM_RESULTS),
                     MenuItem(_("~P~roblems"), CM_LSP_PROBLEMS),
+                    MenuItem(_("Odoo ~m~odels"), CM_MODELS),
                     Separator(),
                     MenuItem(_("~T~ile"), Command.TILE),
                     MenuItem(_("C~a~scade"), Command.CASCADE),
@@ -421,12 +424,12 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             return
         active = self.active_window()
         if isinstance(active, ExplorerWindow):
-            status.set_hint(TREE_HINT)
+            status.set_hint(active.explorer_tree.hint())
         elif isinstance(active, OutlineWindow):
             status.set_hint(OutlineWindow.HINT)
         elif isinstance(active, (LocationsWindow, CallStackWindow, VariablesWindow)) and getattr(active, "HINT", None):
             status.set_hint(self.debug_hint() or type(active).HINT)
-        elif isinstance(active, (_GitWindow, DiffWindow)):
+        elif isinstance(active, (_GitWindow, DiffWindow, ModelsWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
             status.set_hint(WelcomeWindow.HINT)
@@ -563,7 +566,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                 self._place(window, regions["variables"])
             elif isinstance(window, (LocationsWindow, GitLogWindow)):
                 self._place(window, regions["results"])
-            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow)) and self.editor_layout == "stack":
+            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow, ModelsWindow)) and self.editor_layout == "stack":
                 self._place(window, regions["editor"])
         if self.editor_layout == "tile":
             self.desktop.tile(regions["editor"])
@@ -737,7 +740,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.lsp_stop()  # the server knows one folder
             for window in self.windows():
                 if isinstance(window, (ExplorerWindow, WelcomeWindow, LocationsWindow, _GitWindow, DiffWindow,
-                                       GitLogWindow)):
+                                       GitLogWindow, ModelsWindow)):
                     window.close()
             self.folder = folder
             self.sub_title = shown_path(folder)
@@ -1057,6 +1060,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.add_model(info if isinstance(info, Path) else None)
         elif command == CM_ADD_FIELDS:
             await self.add_fields(info if isinstance(info, Path) else None)
+        elif command == CM_MODELS:
+            self.show_models()
         elif command in GIT_COMMANDS:
             await self.git_command(command)
         elif command in LSP_COMMANDS:

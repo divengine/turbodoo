@@ -14,6 +14,8 @@
   A file or folder dragged onto a folder moves there (after asking).
 
 A file's symbols come from its open editor when it has one (unsaved changes included), else from disk.
+An Odoo addon's folder (one with ``__manifest__.py``) is marked ``♦`` with its version; with the bar on it,
+the status line sums up its manifest (``turbodoo.services.addons``: read as data, never run).
 """
 
 from __future__ import annotations
@@ -36,10 +38,12 @@ from textual_vision.constants import Command, OptionFlag, WindowFlag
 from textual_vision.events import CommandMessage
 from textual_vision.group import TVViewMixin
 
+from turbodoo.core.addons import MANIFEST, Addon, parse_manifest
 from turbodoo.core.pysymbols import ICONS, Symbol
 from turbodoo.core.pysymbols import outline as python_outline
 from turbodoo.core.websymbols import ICONS as WEB_ICONS
 from turbodoo.i18n import _
+from turbodoo.services.addons import read_addon, read_manifest
 from turbodoo.services.files import FileProblem, read_source
 from turbodoo.tui import icons as icons_mod
 from turbodoo.tui import themes
@@ -159,6 +163,9 @@ class ExplorerTree(FilteredTree, DirectoryTree, TVViewMixin):
         self.git_files: dict[Path, str] = {}
         self.git_folders: set[Path] = set()
         self.git_ignored: set[Path] = set()
+        # Odoo addons: a folder's mark (None: not an addon; "": an addon without a version), its summary
+        self._addon_marks: dict[Path, str | None] = {}
+        self._addons: dict[Path, Addon | None] = {}
 
     def on_mount(self) -> None:
         self.app.theme_changed_signal.subscribe(self, lambda _theme: self._repaint())
@@ -187,7 +194,58 @@ class ExplorerTree(FilteredTree, DirectoryTree, TVViewMixin):
                 text.stylize(Style(reverse=True))  # where a drag would drop it
             if self.git_files or self.git_folders or self.git_ignored:
                 self._git_mark(text, node, data.path, style)
+            if type(data) is DirEntry and node.allow_expand:
+                mark = self.addon_mark(data.path)
+                if mark is not None:
+                    bar = style if self.cursor_node is node else Style()
+                    colour = themes.current().hex(KIND_SLOTS["model"])
+                    text.append(" ♦", Style(color=colour, bold=True) + bar)
+                    if mark:
+                        text.append(f" {mark}", Style(dim=True) + bar)
         return text
+
+    # ------------------------------------------------------------ Odoo addons
+    def addon_mark(self, folder: Path) -> str | None:
+        """The version of the addon at ``folder`` ("" without one, "?" with an unreadable manifest), or None
+        when it is not an addon. Only the manifest is read, once (Ctrl+R reads again)."""
+        if folder not in self._addon_marks:
+            mark = None
+            manifest = folder / MANIFEST
+            try:
+                found = manifest.is_file()
+            except OSError:
+                found = False
+            if found:
+                text, _why = read_manifest(manifest)
+                parsed = parse_manifest(text)[0] if text is not None else None
+                mark = (parsed.version or "") if parsed is not None else "?"
+            self._addon_marks[folder] = mark
+        return self._addon_marks[folder]
+
+    def addon_at(self, folder: Path) -> Addon | None:
+        """The addon at ``folder`` (its manifest and files), or None."""
+        if folder not in self._addons:
+            self._addons[folder] = read_addon(folder) if self.addon_mark(folder) is not None else None
+        return self._addons[folder]
+
+    def forget_addons(self) -> None:
+        self._addon_marks.clear()
+        self._addons.clear()
+
+    def hint(self) -> str:
+        """The status line's text: the addon under the bar summed up, else the keys."""
+        node = self.cursor_node
+        data = node.data if node is not None else None
+        if type(data) is DirEntry and node.allow_expand:
+            addon = self.addon_at(data.path)
+            if addon is not None:
+                return addon.summary()
+        return TREE_HINT
+
+    def watch_cursor_line(self, previous_line: int, line: int) -> None:
+        super().watch_cursor_line(previous_line, line)
+        if self.is_attached and hasattr(self.app, "update_status"):
+            self.app.update_status()  # type: ignore[attr-defined]
 
     def set_git(self, files: dict[Path, str], folders: set[Path], ignored: set[Path]) -> None:
         """What git says of the files (``turbodoo.services.git.marks``): drawn beside their names."""
@@ -520,6 +578,7 @@ class ExplorerTree(FilteredTree, DirectoryTree, TVViewMixin):
     async def _reload_if_here(self, node) -> None:
         if not self.is_attached:
             return
+        self.forget_addons()  # a manifest may have changed
         try:
             await self._reload(node)
         except Exception:
