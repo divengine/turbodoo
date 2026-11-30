@@ -4,10 +4,17 @@
 operations**, in the spirit of the Borland IDEs: overlapping windows,
 drop-down menus, dialogs, and a status line that always shows the next key.
 
-Turbodoo is at its first foundation (0.1.0). It has a command line and a
-Turbo Vision interface, but **no Odoo features yet**. These are planned in
-small, reviewed increments. The design is in
-[docs/architecture/reuse-study.md](docs/architecture/reuse-study.md).
+Turbodoo is an independent IDE for Odoo development, at an early stage. Open
+a folder of addons, browse and manage its files, unfold a Python file into its
+models, fields and methods, edit with syntax highlighting, and find and replace
+in a file or across the folder. You can also work with Git, get Python
+completion, navigation, references and diagnostics from a language server that
+reads your Odoo source, and debug Python scripts or a local Odoo server with
+breakpoints, steps, the call stack and variables. File > New Odoo module
+generates a new Odoo 19 or 20 module after a preview. New features arrive in
+small, reviewed increments.
+
+![The desktop: Explorer with an Odoo model unfolded, the editor, the Outline and Find in files](docs/images/desktop.png)
 
 ## Install
 
@@ -21,26 +28,236 @@ python -m venv .venv
 
 `pipx install .` and `uv tool install .` work as well.
 
+Python intelligence needs [basedpyright](https://docs.basedpyright.com), the
+language server, which brings its own Node.js; the debugger needs
+[debugpy](https://github.com/microsoft/debugpy). Install Turbodoo with both:
+
+```sh
+.venv/bin/pip install ".[python]"     # or: uv tool install ".[python]"
+```
+
+or install `basedpyright` into the project's own virtual environment. Any
+`basedpyright-langserver` or `pyright-langserver` on the `PATH` works too.
+Without one, Turbodoo works as before and says how to install it. debugpy
+runs from Turbodoo's own environment and debugs programs of any Python 3.8+
+interpreter: the program's environment needs nothing installed.
+
 ## Use
 
 ```sh
-turbodoo                 # the terminal user interface (also: turbodoo tui)
+turbodoo ~/src/my-addons # the interface, with a folder of addons open (also: turbodoo tui PATH)
+turbodoo path/to/model.py  # that file, in the folder of its addons
+turbodoo                 # the interface, nothing open yet (File > Open Folder, Ctrl+O)
 turbodoo about           # what Turbodoo is and what it runs on
 turbodoo about --json    # the same, as JSON
 turbodoo --version
 turbodoo --help
 ```
 
-In the interface:
+To resolve `from odoo import ...` and `odoo.addons.<name>` against real
+source, tell Turbodoo where it is, on the command line or in **Options >
+Python and Odoo** (for the session):
+
+```sh
+turbodoo ~/src/my-addons --python ~/venvs/odoo19 --odoo ~/src/odoo \
+    --enterprise ~/src/enterprise --addons ~/src/my-addons --addons ~/src/oca-web
+```
+
+- `--python`: the interpreter, or its virtual environment (default: the
+  folder's `.venv`, else the active one).
+- `--odoo`: the Odoo Community checkout, the folder with `odoo/` and `addons/`.
+- `--enterprise`: the Enterprise addons folder.
+- `--addons`: a folder of custom addons; repeat it for more.
+
+No database, no running Odoo and no connection are needed: the language
+server only reads the files. Only the debugger's Odoo server (below) starts
+Odoo, on a database you name.
+
+The desktop has the **Explorer** at the left, the **editors** in the middle
+and the **Outline** of the active Python file at the right.
+
+- **Explorer**: Enter (or a double click) opens a file, or opens and closes a
+  folder. Right, Space or a click on `►` unfolds a folder, or a Python file
+  into its symbols: `M` a model with its `_name` or `_inherit`, `F` a field
+  (`author_id: Many2one → res.partner`), `m` a method with its `@api`
+  decorators, `C` a class, `f` a function. Enter on a symbol opens the file at
+  that line. Typing filters the tree. **Ins** new file, **F7** new folder,
+  **F2** rename, **Del** delete (with confirmation), **Ctrl+X / Ctrl+C /
+  Ctrl+V** cut, copy and paste, **Ctrl+R** refresh, **Alt+F10** or a right
+  click the local menu (also *Move to...*); drag a file onto a folder to move
+  it. Open editors follow a renamed or moved file. Nothing is created, moved
+  or deleted outside the open folder.
+- **Editor**: Python highlighting (XML, JavaScript, CSS and others too),
+  indentation kept on Enter, undo and redo. The bottom border shows `*` for
+  unsaved changes and the line and column, Borland style.
+- **Outline**: the active file's symbols, redone as you type and following
+  the cursor. Enter or a double click goes to the declaration.
+- **Search**: Find and Replace in the file (case, whole words, regular
+  expressions, direction, origin, prompt on replace, change all), and **Find
+  in files** across the folder (git's file list when it is a repository; at
+  most 20,000 files, 2,000 matches and 20 seconds), with a results window
+  where Enter opens the match.
+- **Dialogs**: the file and folder dialogs navigate folders, filter as you
+  type, show the folder and each entry's size and date, and remember what was
+  typed (Down opens an input line's history).
+- **Themes**: Options > Colors previews and chooses among Turbo Pascal,
+  Turbo C, Free Pascal, Modern dark and five Phosphor themes, and the colour
+  depth (automatic, true colour, 256, 16). The choice, the histories and the
+  file marks (Options > File type marks) are kept in
+  `~/.config/turbodoo/preferences.json`. `turbodoo PATH --palette NAME
+  --colors DEPTH` overrides them for one run.
+- **Git**: when the folder is in a repository, the Explorer marks changed files
+  (`M`, `A`, `?`...) and the folders that hold them, and its bottom border shows
+  the branch and how many files changed; editors mark changed lines in their
+  gutter. **Git > Changes** lists the staged, changed and untracked files with
+  the diff of the one under the bar (S: side by side or unified); Space stages
+  or unstages, Enter opens the file, Ctrl+K commits. **Commit** asks for a
+  message (Ctrl+Enter or Ctrl+J commits, Esc cancels). **History** shows the
+  commits with their graph and details; Enter shows a commit's diff. **Diff of
+  the file** and **File history** work on the file being edited. The state is
+  read again in the background after saves, after every Git action and every
+  few seconds. This first slice never discards changes, amends, switches,
+  merges or deletes branches, stashes, or talks to a remote.
+- **Python intelligence** (through basedpyright): completions open as you
+  type (Ctrl+Space asks), with the documentation of the selected one beside
+  the list, and a call's signature over the line. **F12** (or **Ctrl+click**,
+  where the terminal reports Ctrl with the mouse) goes to a definition, also
+  into the configured Odoo source; **Alt+Left** comes back. **Shift+F12**
+  lists the references, **Ctrl+F1** shows what the server knows about a name.
+  Errors and warnings are underlined, the one under the cursor is in the status
+  line, and **Window > Problems** lists them. `odoo.addons.<name>` resolves
+  into Community, Enterprise and the custom folders (the first folder that has
+  an addon wins, as in `addons_path`). Odoo's ORM is dynamic, so one check
+  is off: attribute access (a model's fields come from every addon that
+  inherits it). Type errors stay visible: wrong arguments, assignments, return
+  types, operators, `None` where a value is needed. Only four Odoo idioms the
+  analyser misreads are left out: `fields.Selection([...])` (Odoo 19's untyped
+  `SENTINEL` default), `_inherit = "model"` as a string, `records.mapped(...)`
+  passed on as a list, and an empty field's `False` passed where a `str` or an
+  `int` is expected. `self.env["model"]` is a bare `BaseModel` to the
+  server: its fields and methods from other addons are not known. The server
+  starts with the first Python file and stops with Turbodoo.
+- **Debugger** (through debugpy and the Debug Adapter Protocol): **Ctrl+F8**
+  or a click on a line number sets or removes a breakpoint (red bar).
+  **Ctrl+F9** runs the active Python file with the configured interpreter
+  until a breakpoint, and goes on from one; **F7** traces into, **F8** steps
+  over (both start the program stopped on its first line when it is not
+  running yet), **Shift+F8** steps out; **Run > Pause** stops a running
+  program where it is. The line about to run is the cyan bar. While stopped,
+  the **Call stack** (Enter shows a call and its variables) and **Variables**
+  windows (Locals unfolded; Enter unfolds an object, a list or a dict) take
+  the Outline's place, and **Output** shows what the program prints, stderr
+  and an uncaught exception's traceback included (Enter on a `File "…", line
+  N` line goes there). **Ctrl+F2** (program reset) ends the program, **Run >
+  Restart** starts it again. **Run > Program and arguments** debugs another
+  file, with arguments and a working directory. The program never gets the
+  terminal: it reads end-of-file from its standard input, so it cannot stop
+  for a prompt. Exiting Turbodoo ends it too.
+- **Odoo server under the debugger**: **Run > Odoo server** asks for the
+  database (Turbodoo never chooses one), an optional configuration file and
+  more arguments (`--http-port=8097 -u my_module`...), then shows the whole
+  command and starts only on **Start**:
+  `python odoo-bin [-c FILE] --addons-path=<custom>,<enterprise>,<community>/addons
+  -d DB --db-filter=^DB$ ...` in the Community checkout, with the interpreter,
+  Community, Enterprise and addon folders of **Options > Python and Odoo**.
+  The extra arguments may not carry a password (`-w`, `--db_password`: it
+  belongs in the configuration file or `~/.pgpass`) nor replace the database,
+  the configuration file or the addons path (`-d`, `--db-filter`, `-c`,
+  `--addons-path`, `-s`), in any form Odoo accepts: `-dprod`, `--datab=prod`,
+  `-sdprod`... The confirmation shows the database's name, the configuration
+  file Odoo will read (`-c`, else `$ODOO_RC`, else `~/.odoorc`) and the
+  database server, found as Odoo finds it: `--db_host`, then `PGHOST`, then
+  the file's `db_host`, then `PGHOSTADDR` and PostgreSQL's local socket. When
+  that cannot be known (an unreadable file, `PGSERVICE`) the server is shown
+  as **unverified**; a server that is not this computer is shown as
+  **REMOTE**, with a warning, and Enter then cancels: starting needs the
+  button that names the server. No password is ever read or shown. Set
+  breakpoints in your addons, open a page or call a route, and Odoo stops
+  there.
+- **New Odoo module** (**File > New Odoo module**): choose the addons folder,
+  Odoo 19 or 20, the technical and display names, the dependencies, the
+  author and, optionally, a first model with its description. **Preview**
+  shows every file and its text; **Generate** writes them and opens the
+  model and its views in editors, with the module in the Explorer. The files
+  are ordinary Odoo source: `__manifest__.py`, `__init__.py`,
+  `models/__init__.py`, the model, its access rights and, if chosen,
+  `views/<model>_views.xml` with list, form and search views, an action and
+  menus. Odoo 19 gets `security/ir.model.access.csv`; Odoo 20, which replaced
+  `ir.model.access` with `ir.access`, gets `security/ir.access.csv`. Both use
+  `<list>` views. The same choices always produce the same files. Nothing is
+  written outside the chosen folder, a module folder that already holds
+  anything is never written into, and a file that appears between the preview and
+  Generate stops it: what that generation had written is removed again.
+  The initial model is a new model (`_name`), not an extension of an existing
+  one (`_inherit`). Its generated access rights give internal users
+  (`base.group_user`) create, read, write and delete; narrow them as needed.
+- **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
+  Shift+F6 cycle, Alt+1..9 go to a window by its number.
+- **Safety**: Turbodoo asks before closing or exiting with unsaved changes,
+  and before overwriting a file that another program changed. It refuses to
+  open non-UTF-8 or binary files rather than risk rewriting them. Saving
+  replaces the file atomically. Deleting a file with unsaved changes in a
+  window warns first and keeps the window. Saving a source file never touches
+  an Odoo database.
 
 | Key | Action |
 |---|---|
-| F10 | the menu bar (Left/Right to walk it, Enter or Down to open a menu) |
-| Alt+F, Alt+W, Alt+H | the File, Window and Help menus |
+| Ctrl+O, F3 | File > Open Folder, Open File |
+| F2, Ctrl+S | File > Save (in the Explorer, F2 renames) |
+| Ctrl+F, Ctrl+R, Ctrl+L | Search > Find, Replace, Search again (in the Explorer, Ctrl+R refreshes) |
+| Shift+F2 | Search > Find in files (also Ctrl+Shift+F) |
+| Ctrl+G | Search > Go to line |
+| F12, Ctrl+click | Search > Go to definition |
+| Shift+F12 | Search > Find references |
+| Ctrl+F1 | Search > Symbol information |
+| Alt+Left | Search > Go back |
+| Ctrl+Space | complete the name under the cursor |
+| Ctrl+F9 | Run > Run (debug to the next breakpoint; go on from one) |
+| F7, F8, Shift+F8 | Run > Trace into, Step over, Step out |
+| Ctrl+F2 | Run > Program reset (end the program being debugged) |
+| Ctrl+F8, a click on a line number | Run > Toggle breakpoint |
+| Ctrl+F3 | Run > Call stack |
+| Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | undo, redo, cut, copy, paste, select all |
+| Ctrl+B, Alt+L | Window > Explorer, Window > Outline |
+| Alt+G | the Git menu: Changes, Commit, History, Diff of the file, File history |
+| F5, F6, Shift+F6, Alt+1..9 | zoom, next and previous window, the window of that number |
+| F10, Alt+letter | the menu bar, the menu of that letter |
 | F1 | Help > About |
-| Alt+F3 | close the active window |
+| Alt+F3, Ctrl+W | close the active window |
 | Alt+X | exit |
 | Esc / Enter / Tab | in a dialog: cancel / the default button / the next control |
+
+![Options > Colors: each theme is previewed as it is chosen](docs/images/colors.png)
+
+![The file dialog: folders, filter, history, the folder and the entry's details](docs/images/file-dialog.png)
+
+![The Explorer's local menu](docs/images/explorer-menu.png)
+
+![Git > Changes: staged, changed and untracked files, the diff side by side](docs/images/git-changes.png)
+
+![Git > History: the commits, the focused one's details](docs/images/git-history.png)
+
+![Completion in a custom model: Odoo's field classes, with the documentation from the Odoo source](docs/images/lsp-completion.png)
+
+![F12 on models.Model: the definition in Odoo Community's odoo/orm/models.py](docs/images/lsp-definition.png)
+
+![Shift+F12: the references to a field](docs/images/lsp-references.png)
+
+![Ctrl+F1 on a field type: its signature and documentation](docs/images/lsp-hover.png)
+
+![An undefined name underlined, its message in the status line, and Window > Problems](docs/images/lsp-problems.png)
+
+![Options > Python and Odoo](docs/images/lsp-setup.png)
+
+![Stopped at a breakpoint: the cyan bar, the call stack, a variable unfolded, the output so far](docs/images/debug-script.png)
+
+![Run > Odoo server: the target, the one database and the whole command, before it starts](docs/images/debug-odoo-confirm.png)
+
+![Odoo stopped in a custom addon's route: the call stack through Odoo's HTTP layer, the recordset in Variables, Odoo's log in Output](docs/images/debug-odoo.png)
+
+![File > New Odoo module: the addons folder, the Odoo series, the names, the dependencies and a first model](docs/images/new-module-wizard.png)
+
+![The preview: every file of the module and its text, before anything is written](docs/images/new-module-preview.png)
 
 Exit codes are stable:
 

@@ -44,3 +44,9 @@ def test_plain_letters_still_type():
 def test_the_fix_is_applied_once():
     assert fix_alt_keys() is False
     assert keys("\x1bw") == ["alt+w"]
+
+
+def test_alt_digits_are_alt_keys():
+    """Alt+1..9 select windows: ESC 4 is not the cent sign."""
+    assert [(e.key, e.character) for e in events("\x1b4")] == [("alt+4", None)]
+    assert keys("\x1b1") == ["alt+1"]
