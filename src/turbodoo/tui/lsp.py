@@ -44,6 +44,7 @@ from turbodoo.core.lsp import clean_hover, from_snippet, plain_markup, to_offset
 from turbodoo.i18n import _, ngettext
 from turbodoo.services import lsp
 from turbodoo.services.lsp import LspSession, PythonSetup, diagnostics_in
+from turbodoo.tui import frontend
 from turbodoo.tui.completion import CARET, Completion, CompletionResult, InfoPopup, signature_lines
 from turbodoo.tui.dialogs import _Dialog, browse_into, information, shown_path
 from turbodoo.tui.windows import LocationsWindow, MessageItem
@@ -407,7 +408,10 @@ class LspMixin:
             self.run_command(CM_LSP_DEFINITION, window)  # type: ignore[attr-defined]
 
     async def lsp_definition(self, window) -> None:
-        """F12 on a name: where the server says it is defined (Alt+Left comes back)."""
+        """F12 on a name: where the server says it is defined (Alt+Left comes back). In XML, JavaScript and a
+        manifest's file lists, Odoo's own references come first (turbodoo.tui.frontend)."""
+        if await frontend.go_to_reference(self, window):
+            return
         session, offset = await self._asked(window)
         if session is None:
             return
