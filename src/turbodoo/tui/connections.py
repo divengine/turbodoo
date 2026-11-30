@@ -22,6 +22,8 @@ this version, or only a stand-in, says it is not functional.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from rich.segment import Segment
 from textual import events
 from textual.app import ComposeResult
@@ -50,7 +52,7 @@ from turbodoo.i18n import _
 from turbodoo.services import settings as store
 from turbodoo.services.credentials import Secrets
 from turbodoo.services.instances import ADAPTER_NOTES, Inspector, info_lines
-from turbodoo.tui.dialogs import Dialog, MessageBox, confirm, information
+from turbodoo.tui.dialogs import Dialog, MessageBox, confirm, information, shown_path
 from turbodoo.tui.windows import WheelList
 
 CM_CONNECTIONS = Command.USER + 410
@@ -153,7 +155,7 @@ class ConnectionsDialog(_Ends):
 
     def compose_content(self) -> ComposeResult:
         where = self.inspector.opened.root
-        yield Static(_("Workspace: {path}").format(path=where) if where is not None else
+        yield Static(_("Workspace: {path}").format(path=shown_path(Path(where))) if where is not None else
                      _("No workspace open: instances are saved in your global settings."), classes="dlg-text",
                      markup=False)
         yield Label(_("~I~nstances"), link=self.list)

@@ -64,6 +64,8 @@ so none is stated here.
 | `packaging/appimage/AppRun` | `packaging/appimage/AppRun` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's binary. |
 | `packaging/manifests.py` | `packaging/manifests.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's names, description and tags. |
 | `tools/install.sh` | `tools/install.sh` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | The turbodoo command, with the `[python]` extra. |
+| `tools/wiki_shots.py` | `tools/wiki_shots.py` (`rasterise`, `save`, `settle`, `until`, `main`) | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's own shots, on synthetic demo addons made in a temporary folder. |
+| `tools/screencast.py` | `tools/screencast.py` (`Recorder`, the captions, `write_srt`, `write_concat`, the GIF and MP4 filters, `main`) | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's own scenes; English only. |
 | `docs/acceptance-testing.md` | `docs/acceptance-testing.md (the method and its sections)` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Rewritten for Turbodoo's scenarios and tools. |
 | `releases/README.md` | `releases/README.md` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's files; no winget or Store sections; what the binaries carry. |
 
