@@ -129,7 +129,7 @@ def module_files(spec: ModuleSpec) -> list[GeneratedFile]:
     files["models/__init__.py"] = f"from . import {stem}\n" if stem else ""
     if spec.model:
         files[f"models/{stem}.py"] = _model_py(spec)
-        access = "security/ir.model.access.csv" if spec.series == "19.0" else "security/ir.access.csv"
+        access = ACCESS_FILE[spec.series]
         files[access] = _access_csv(spec)
         views = f"views/{stem}_views.xml" if spec.views else None
         if views:
@@ -156,12 +156,17 @@ def _manifest(spec: ModuleSpec, data: list[str]) -> str:
 
 
 def _model_py(spec: ModuleSpec) -> str:
+    return model_py(spec.model, model_title(spec))
+
+
+def model_py(model: str, title: str) -> str:
+    """A new model's file: ``_name``, ``_description``, a name and an active flag."""
     return (
         "from odoo import fields, models\n"
         "\n\n"
-        f"class {class_name(spec.model)}(models.Model):\n"
-        f"    _name = {_py(spec.model)}\n"
-        f"    _description = {_py(model_title(spec))}\n"
+        f"class {class_name(model)}(models.Model):\n"
+        f"    _name = {_py(model)}\n"
+        f"    _description = {_py(title)}\n"
         "\n"
         "    name = fields.Char(required=True)\n"
         "    active = fields.Boolean(default=True)\n"
@@ -174,20 +179,32 @@ def _csv(rows: list[list[str]]) -> str:
     return out.getvalue()
 
 
+ACCESS_FILE = {"19.0": "security/ir.model.access.csv", "20.0": "security/ir.access.csv"}
+
+
+def access_rows(model: str, series: str) -> tuple[list[str], list[str]]:
+    """The access file's header for ``series`` and the row giving internal users CRUD on ``model``."""
+    stem = model.replace(".", "_")
+    if series == "19.0":
+        return (["id", "name", "model_id:id", "group_id:id", "perm_read", "perm_write", "perm_create",
+                 "perm_unlink"],
+                [f"access_{stem}_user", f"{model}.user", f"model_{stem}", "base.group_user", "1", "1", "1", "1"])
+    return (["id", "name", "model_id", "group_id/id", "operation", "domain"],
+            [f"access_{stem}_user", f"{model}: internal users", model, "base.group_user", "crud", ""])
+
+
 def _access_csv(spec: ModuleSpec) -> str:
-    stem = spec.model.replace(".", "_")
-    if spec.series == "19.0":
-        return _csv([["id", "name", "model_id:id", "group_id:id", "perm_read", "perm_write", "perm_create",
-                      "perm_unlink"],
-                     [f"access_{stem}_user", f"{spec.model}.user", f"model_{stem}", "base.group_user",
-                      "1", "1", "1", "1"]])
-    return _csv([["id", "name", "model_id", "group_id/id", "operation", "domain"],
-                 [f"access_{stem}_user", f"{spec.model}: internal users", spec.model, "base.group_user",
-                  "crud", ""]])
+    return _csv(list(access_rows(spec.model, spec.series)))
 
 
 def _views_xml(spec: ModuleSpec) -> str:
-    stem, model, title = spec.model.replace(".", "_"), spec.model, model_title(spec)
+    return views_xml(spec.model, model_title(spec), root_menu=("menu_root", spec.title.strip()), parent="menu_root")
+
+
+def views_xml(model: str, title: str, *, root_menu: tuple[str, str] | None = None, parent: str | None = None) -> str:
+    """List, form and search views of ``model``, its window action and its menu: under ``parent`` (a menu's
+    XML id) when given, defining ``root_menu`` (id, name) first when given; a top-level menu otherwise."""
+    stem = model.replace(".", "_")
     record = f"""    <record id="view_{stem}_{{kind}}" model="ir.ui.view">
         <field name="name">{escape(model)}.{{kind}}</field>
         <field name="model">{escape(model)}</field>
@@ -214,6 +231,10 @@ def _views_xml(spec: ModuleSpec) -> str:
             </search>""",
     }
     views = "\n".join(record.format(kind=kind, arch=arch) for kind, arch in arches.items())
+    menus = [f"    <menuitem id={_attr(root_menu[0])} name={_attr(root_menu[1])}/>"] if root_menu else []
+    under = f" parent={_attr(parent)}" if parent else ""
+    menus.append(f"    <menuitem id=\"menu_{stem}\" name={_attr(title)}{under} action=\"action_{stem}\"/>")
+    menu_text = "\n".join(menus)
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <odoo>
 {views}
@@ -223,7 +244,6 @@ def _views_xml(spec: ModuleSpec) -> str:
         <field name="view_mode">list,form</field>
     </record>
 
-    <menuitem id="menu_root" name={_attr(spec.title.strip())}/>
-    <menuitem id="menu_{stem}" name={_attr(title)} parent="menu_root" action="action_{stem}"/>
+{menu_text}
 </odoo>
 """
