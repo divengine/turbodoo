@@ -45,7 +45,7 @@ class Sandbox:
 
 
 def sandbox(tmp_path: Path, name: str = "project") -> Sandbox:
-    home = tmp_path / "home"
+    home = tmp_path / "profile"  # not "home": a path with /home/ in it reads like a person's home folder
     for sub in ("config",):
         (home / sub).mkdir(parents=True)
     root = tmp_path / name

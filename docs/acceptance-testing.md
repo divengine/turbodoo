@@ -93,6 +93,9 @@ CI uploads both as the run's artifacts (`acceptance-checkpoints`, `terminal-chec
 after a release's merge, for instance) is published to
 [divengine/qa-evidence](https://github.com/divengine/qa-evidence) under `projects/turbodoo/`, following
 that repository's policy: the files exactly as the run produced them, with a manifest naming the run.
+`python3 tools/qa_evidence.py RUN_ID --qa ../qa-evidence` cuts such a set from a run (the two jobs' pytest
+sessions from their public logs, the checkpoint artifacts, each case's title and result, the manifest),
+indexes it in the project's page and runs qa-evidence's validator; it commits and pushes nothing.
 
 ## 8. CI integration
 
