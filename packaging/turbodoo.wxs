@@ -1,0 +1,22 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Adapted from divengine/divide, packaging/divide.wxs, dd1d00891f1e98bab93c8aa1c8ac1f696000568c; changes: turbodoo's product and upgrade code.
+     The Windows installer (WiX 5): turbodoo.exe in Program Files\turbodoo, on the PATH of every user.
+     wix build packaging/turbodoo.wxs -arch x64 -d Version=0.1.0 -d Exe=dist/turbodoo.exe -o turbodoo.msi -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="turbodoo" Manufacturer="Divengine" Version="$(var.Version)" Scope="perMachine"
+           UpgradeCode="23018823-be15-497c-a1a2-8ffd9a70a83c">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of turbodoo is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="turbodoo">
+        <Component Id="Program">
+          <File Id="TurbodooExe" Source="$(var.Exe)" Name="turbodoo.exe" KeyPath="yes" />
+          <Environment Id="PathEntry" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main">
+      <ComponentRef Id="Program" />
+    </Feature>
+  </Package>
+</Wix>

@@ -3,8 +3,8 @@
 
 Commands:
 
-- ``turbodoo [PATH]`` or ``turbodoo tui [PATH]``: the terminal user interface, with the folder (or the
-  file, in its folder) ``PATH`` open;
+- ``turbodoo [OPTIONS] [PATH]`` or ``turbodoo tui [OPTIONS] [PATH]``: the terminal user interface, with the
+  folder (or the file, in its folder) ``PATH`` open;
 - ``turbodoo about [--json]``: what Turbodoo is and what it runs on;
 - ``turbodoo --version`` and ``turbodoo --help``.
 
@@ -113,8 +113,10 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     err = err if err is not None else sys.stderr
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and not argv[0].startswith("-") and argv[0] not in ("about", "tui") and Path(argv[0]).exists():
-        argv.insert(0, "tui")  # turbodoo PATH: the TUI on that folder
+    commands = next(a.choices for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    if argv and argv[0] not in commands and argv[0] not in ("-h", "--help", "--version") and (
+            argv[0].startswith("-") or Path(argv[0]).exists()):
+        argv.insert(0, "tui")  # turbodoo PATH, turbodoo --python PY PATH: the TUI's options without its name
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:  # --help, --version (0) and usage errors (2)

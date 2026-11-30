@@ -44,6 +44,28 @@ so none is stated here.
 | `src/turbodoo/tui/debug.py` | `src/divide/ui/runner.py` (`PickList`, `DEBUG_CSS`, `_ListWindow`, `CallStackWindow`; from `RunMixin`: `_run_init`, `debugging`, `paused`, `_script_to_run`, `debug_start`, `sync_breakpoints`, `debug_resume`, `_debug_paused`, `_debug_ended`, `debug_reset`, `debug_hint`, `refresh_debug_marks`, `toggle_breakpoint`, `select_frame`, `refresh_debug_windows`) | `0505ed5a5cdcd2dcbaa035cfb711a845dad25e77` | Python through debugpy and DAP instead of PHP with Xdebug. The session's events update the IDE as they come. A Variables window of expandable scopes instead of Watches. The program's output in its own window. Odoo server targets are confirmed before they start. No web requests, Function tests or evaluate dialog. |
 | `tests/test_alt_keys.py` | `tests/test_alt_keys.py` | `6e85a4ea1a4550a65630b1360732d496308c192d` | The fix is applied explicitly. Adds tests for idempotence and for plain letters. |
 | `tests/test_glyphs.py` | `tests/test_glyphs.py` and the CP437 set of `src/divide/glyphs.py` | `6e85a4ea1a4550a65630b1360732d496308c192d` | The CP437 set is kept in the test. Scans Turbodoo's own strings only. `screen_text` is not ported. |
+| `tests/test_ci_policy.py` | `tests/test_ci_policy.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's paths; `docs/` that the tests read is code; `TURBODOO_ACCEPTANCE_STRICT`. |
+| `.github/scripts/ci_policy.py` | `.github/scripts/ci_policy.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name; the `docs/` files the tests read (`READ_BY_TESTS`) are code. |
+| `.github/workflows/tests.yml` | `.github/workflows/tests.yml (the changes, docs, acceptance, terminal, release-note and ci-ok jobs)` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's matrix (Python 3.11 and 3.12 on every system), its wheel check, no PHP or Node. |
+| `.github/workflows/release.yml` | `.github/workflows/release.yml` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | turbodoo's binaries and packages, plus its wheel and sdist, and the terminal scenarios on the Linux binary; no MSIX, Store or winget jobs. |
+| `acceptance/conftest.py` | `acceptance/conftest.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | `TURBODOO_` variables; the language server and debugger preconditions; five minutes per scenario. |
+| `acceptance/requirements.txt` | `acceptance/requirements.txt` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's extras. |
+| `acceptance/support/__init__.py` | `acceptance/support/__init__.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's support modules. |
+| `acceptance/support/isolation.py` | `acceptance/support/isolation.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's settings folders; synthetic fixtures instead of the examples. |
+| `acceptance/support/checkpoints.py` | `acceptance/support/checkpoints.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name and variables. |
+| `acceptance/support/pilot.py` | `acceptance/support/pilot.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name. |
+| `acceptance/support/processes.py` | `acceptance/support/processes.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's children (the language server, the debugger, git). |
+| `acceptance/support/terminal.py` | `acceptance/support/terminal.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | The turbodoo command. |
+| `acceptance/journeys/test_support_checks.py` | `acceptance/journeys/test_support_checks.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Without the generator's artifact checks; Turbodoo's app. |
+| `packaging/turbodoo.spec` | `packaging/divide.spec` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's packages and grammars, pygls, and debugpy's sources (its adapter runs from the binary). |
+| `packaging/turbodoo_main.py` | `packaging/divide_main.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | The binary also runs debugpy's adapter. |
+| `packaging/nfpm.yaml` | `packaging/nfpm.yaml` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's package. |
+| `packaging/turbodoo.wxs` | `packaging/divide.wxs` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's product and upgrade code. |
+| `packaging/appimage/AppRun` | `packaging/appimage/AppRun` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's binary. |
+| `packaging/manifests.py` | `packaging/manifests.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's names, description and tags. |
+| `tools/install.sh` | `tools/install.sh` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | The turbodoo command, with the `[python]` extra. |
+| `docs/acceptance-testing.md` | `docs/acceptance-testing.md (the method and its sections)` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Rewritten for Turbodoo's scenarios and tools. |
+| `releases/README.md` | `releases/README.md` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's files; no winget or Store sections; what the binaries carry. |
 
 ## Dependencies (not copied)
 

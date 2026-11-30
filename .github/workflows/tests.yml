@@ -4,21 +4,63 @@ name: tests
 on:
   push:
     branches: [main]
+    paths-ignore:  # what no test reads (a release changes VERSION and releases/, so it is still tested)
+      - "docs/*.md"
+      - "docs/images/**"
+      - "docs/architecture/*.md"
+      - "README.md"
+      - "tools/screencast.py"
+      - "tools/wiki_shots.py"
   pull_request:
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
+# The policy (.github/scripts/ci_policy.py): a pull request that changes only docs/** (but what
+# the tests read) gets the documentation checks and not the test matrix; anything else gets the
+# full matrix, and the acceptance journeys and real-terminal tests (acceptance/, Linux only).
+# ci-ok, which always runs, is the one check to require: it passes only on the explicit
+# results every job that applies gave.
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      fast_forward: ${{ steps.classify.outputs.fast_forward }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the base, the head and GitHub's merge commit (the tree tested)
+
+      - name: Documentation only? (the whole pull request; any doubt is code)
+        id: classify
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_policy.py classify --base "$BASE" --head "$HEAD_SHA" --tested "$GITHUB_SHA"
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Links, anchors, UTF-8 and code fences in docs/ (offline)
+        run: python3 .github/scripts/ci_policy.py docs .
+
   tests:
     name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -44,10 +86,14 @@ jobs:
 
       - name: Tests
         shell: bash
-        run: python -m pytest -q -p no:cacheprovider -rs --timeout=120
+        # -v prints each test's name before it runs, and faulthandler_timeout makes a test still
+        # running after 5 minutes dump every thread's traceback to the log and go on
+        run: python -m pytest -v -p no:cacheprovider -rs --timeout=120 -o faulthandler_timeout=300
 
   package:
     name: Build and install the wheel
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -71,6 +117,86 @@ jobs:
           /tmp/clean/bin/turbodoo about
           /tmp/clean/bin/python -c "from importlib.metadata import metadata as m; d = m('turbodoo'); assert d['License-Expression'] == 'GPL-3.0-or-later', d['License-Expression']"
 
+  acceptance:
+    name: Acceptance journeys (Linux)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Turbodoo, its Python language server and debugger, and the acceptance tests' tools
+        run: python -m pip install -e ".[dev,python]" -r acceptance/requirements.txt
+
+      - name: User journeys (acceptance/journeys, not in the tests job's testpaths)
+        env:
+          TURBODOO_ACCEPTANCE_ARTIFACTS: ${{ runner.temp }}/acceptance-evidence
+          TURBODOO_ACCEPTANCE_CHECKPOINTS: ${{ runner.temp }}/acceptance-checkpoints
+          TURBODOO_ACCEPTANCE_STRICT: "1"  # a scenario that cannot run fails: nothing is skipped here
+        run: python -m pytest -v -p no:cacheprovider -rs -o faulthandler_timeout=300 acceptance/journeys
+
+      - name: The scenarios' screens at their checkpoints (passed or failed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-checkpoints
+          path: ${{ runner.temp }}/acceptance-checkpoints
+          if-no-files-found: ignore
+
+      - name: Evidence of the failures (screens, processes)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-evidence
+          path: ${{ runner.temp }}/acceptance-evidence
+          if-no-files-found: ignore
+
+  terminal:
+    name: Real terminal (Linux)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Turbodoo (its turbodoo command), its language server and debugger, and the acceptance tests' tools
+        run: python -m pip install -e ".[dev,python]" -r acceptance/requirements.txt
+
+      - name: turbodoo in a real terminal (acceptance/terminal, tui-test)
+        env:
+          TURBODOO_ACCEPTANCE_ARTIFACTS: ${{ runner.temp }}/terminal-evidence
+          TURBODOO_ACCEPTANCE_CHECKPOINTS: ${{ runner.temp }}/terminal-checkpoints
+          TURBODOO_ACCEPTANCE_STRICT: "1"
+        run: python -m pytest -v -p no:cacheprovider -rs -o faulthandler_timeout=300 acceptance/terminal
+
+      - name: The scenarios' screens at their checkpoints (passed or failed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-checkpoints
+          path: ${{ runner.temp }}/terminal-checkpoints
+          if-no-files-found: ignore
+
+      - name: Evidence of the failures (screens, traces, processes)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-evidence
+          path: ${{ runner.temp }}/terminal-evidence
+          if-no-files-found: ignore
+
   release-note:
     name: A new version has its note
     if: github.event_name == 'pull_request'
@@ -83,8 +209,26 @@ jobs:
       - name: VERSION raised, releases/<version>.md written
         run: |
           version=$(tr -d '[:space:]' < VERSION)
+          before=$(git show "origin/$GITHUB_BASE_REF:VERSION" 2>/dev/null | tr -d '[:space:]' || true)
           if [ ! -f "releases/$version.md" ]; then
             echo "::error file=VERSION::VERSION is $version: releases/$version.md, its release note, is missing"
             exit 1
+          elif [ "$version" = "$before" ]; then
+            echo "VERSION stays at $version, with its note."
+          else
+            echo "turbodoo $version, with its note: merged into main, it is released."
           fi
-          echo "turbodoo $version has its release note."
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [changes, docs, tests, acceptance, terminal, release-note]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Every check that applies passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: python3 .github/scripts/ci_policy.py gate
