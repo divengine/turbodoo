@@ -230,6 +230,16 @@ and the **Outline** of the active Python file at the right.
   on a local Odoo 19.0; Odoo 20 is implemented from its source and not yet
   run against. No record is ever written. The API needs an Odoo plan that
   includes it (on Odoo Online, the Custom plan).
+  The same instance may also be reached through an **`odoo-bin shell`** on
+  this machine, **docker** (`docker exec` or `docker compose exec`) or
+  **ssh** (your agent and configuration, `BatchMode`: never a password
+  prompt): `instance info` then reports the version, database and user of
+  each route and whether they agree, and `instance modules --route shell`
+  lists the modules through it. These routes run programs that the settings
+  name, so they run only in a workspace you trusted (`turbodoo workspace
+  trust`, or Instances > Workspace), or for your own global instances.
+  The local shell route was tried on Odoo 19.0; docker and ssh only with
+  test stand-ins.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,

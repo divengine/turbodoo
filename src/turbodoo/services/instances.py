@@ -51,8 +51,10 @@ DEFAULT_TIMEOUT = 30.0
 def default_adapters() -> dict[RouteKind, Adapter]:
     """The adapters of this version, by route kind. A kind without one cannot be probed or used."""
     from turbodoo.services.json2 import Json2Adapter  # noqa: PLC0415 - loaded with the first inspector
+    from turbodoo.services.shells import DockerAdapter, OdooShellAdapter, SshAdapter  # noqa: PLC0415
 
-    return {RouteKind.JSON2: Json2Adapter()}
+    return {RouteKind.JSON2: Json2Adapter(), RouteKind.ODOO_SHELL: OdooShellAdapter(),
+            RouteKind.DOCKER_EXEC: DockerAdapter(), RouteKind.SSH: SshAdapter()}
 
 
 @dataclass(frozen=True)

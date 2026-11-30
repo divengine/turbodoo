@@ -63,12 +63,12 @@ KIND_LABELS = (_("~J~SON-2 API"), _("odoo-bin ~s~hell"), _("~D~ocker"), _("SS~H~
 HTTP_PROVIDERS = (CredentialProvider.SESSION, CredentialProvider.OS_STORE, CredentialProvider.ENV)
 PROVIDER_LABELS = (_("this ~s~ession only"), _("~O~S secure store"), _("~e~nvironment variable"))
 # The settings of each kind, in the order they are asked (core.instances.ROUTE_KEYS has them all).
-FIELDS = {"url": _("URL (https://; http:// to this machine)"),
+FIELDS = {"url": _("URL (https://; http:// to this machine)"), "python": _("Python interpreter (optional)"),
           "odoo_bin": _("odoo-bin"), "config": _("Odoo configuration file (optional)"),
           "compose_file": _("Compose file (with a service)"), "service": _("Compose service"),
           "container": _("or a container name"), "host": _("Host"), "user": _("User on the host (optional)"),
           "port": _("Port (optional)")}
-KIND_FIELDS = {RouteKind.JSON2: ("url",), RouteKind.ODOO_SHELL: ("odoo_bin", "config"),
+KIND_FIELDS = {RouteKind.JSON2: ("url",), RouteKind.ODOO_SHELL: ("python", "odoo_bin", "config"),
                RouteKind.DOCKER_EXEC: ("compose_file", "service", "container", "odoo_bin", "config"),
                RouteKind.SSH: ("host", "user", "port", "odoo_bin", "config")}
 

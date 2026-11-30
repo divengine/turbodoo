@@ -30,6 +30,7 @@ NAME_RULE = "1-64 lowercase letters, digits, '-' or '_', starting with a letter 
 SECRET_KEYS = frozenset({"api_key", "apikey", "key", "password", "passwd", "passphrase", "secret", "token",
                          "bearer", "private_key", "identity_file"})
 ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+SSH_WORD = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._:\[\]-]*")
 
 
 class RouteKind(enum.Enum):
@@ -89,6 +90,7 @@ class RouteDef:
     url: str | None = None            # HTTP routes: normalised, no user, query or fragment
     insecure_http: bool = False       # HTTP routes: plain http:// to a host that is not loopback, acknowledged
     odoo_bin: str | None = None       # shell routes: the program (a workspace path for odoo_shell)
+    python: str | None = None         # odoo_shell: the interpreter that runs odoo_bin (else odoo_bin runs itself)
     config: str | None = None         # shell routes: the Odoo configuration file
     compose_file: str | None = None   # docker_exec: a workspace path, with service
     service: str | None = None        # docker_exec: the compose service
@@ -137,7 +139,7 @@ COMMON_ROUTE_KEYS = frozenset({"name", "kind", "credential"})
 ROUTE_KEYS = {
     RouteKind.JSON2: frozenset({"url", "insecure_http"}),
     RouteKind.LEGACY_RPC: frozenset({"url", "insecure_http"}),
-    RouteKind.ODOO_SHELL: frozenset({"odoo_bin", "config"}),
+    RouteKind.ODOO_SHELL: frozenset({"python", "odoo_bin", "config"}),
     RouteKind.DOCKER_EXEC: frozenset({"compose_file", "service", "container", "odoo_bin", "config"}),
     RouteKind.SSH: frozenset({"host", "user", "port", "odoo_bin", "config"}),
 }
@@ -288,7 +290,7 @@ def _route(data: object, index: int, database: str | None, out: _Collector) -> R
     else:
         if database is None:
             out.bad(where, f"a {kind.value} route opens one database: set the instance's database", name)
-        for key in ("odoo_bin", "config", "compose_file", "service", "container", "host", "user"):
+        for key in ("python", "odoo_bin", "config", "compose_file", "service", "container", "host", "user"):
             if key in ROUTE_KEYS[kind]:
                 fields[key] = _text(data, key, where, out, name)
         if kind is RouteKind.ODOO_SHELL and not fields["odoo_bin"]:
@@ -301,6 +303,10 @@ def _route(data: object, index: int, database: str | None, out: _Collector) -> R
         if kind is RouteKind.SSH:
             if not fields["host"]:
                 out.bad(f"{where}.host", "an ssh route needs a host", name)
+            for key in ("host", "user"):  # never an option of ssh's: "-oProxyCommand=..." would run a program
+                if fields[key] and not SSH_WORD.fullmatch(fields[key]):
+                    out.bad(f"{where}.{key}", f"an ssh {key} is a name or an address (letters, digits, '.', '-', "
+                            "'_', ':'), not starting with '-'", name)
             if not fields["odoo_bin"]:
                 out.bad(f"{where}.odoo_bin", "an ssh route needs odoo_bin: the odoo-bin on that host", name)
             port = data.get("port")

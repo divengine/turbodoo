@@ -287,13 +287,20 @@ When routes report what they actually reach, a disagreement is
 |---|---|---|---|---|
 | `json2` | `url`, `insecure_http` | session, os_store, vault, env | no | `api.json2` |
 | `legacy_rpc` | `url`, `insecure_http`; `credential.account` required (a login) | session, os_store, vault, env | no | `api.legacy_rpc` |
-| `odoo_shell` | `odoo_bin` (a workspace path), `config` | system | yes | `odoo.shell` |
+| `odoo_shell` | `odoo_bin` (a workspace path), `python` (optional, #12), `config` | system | yes | `odoo.shell` |
 | `docker_exec` | `compose_file` and `service`, or `container`; `odoo_bin` (default `odoo`); `config` | system | yes | `odoo.shell` |
 | `ssh` | `host`, `user`, `port`, `odoo_bin`, `config` | system (ssh-agent, ssh config) | yes | `odoo.shell` |
 | `postgres` | refused: "direct database routes need an accepted database access policy first" | none | none | none |
 
 - The adapters of #12 build each program's arguments as an argument list,
   never as a shell string. No setting takes free-form command text.
+- `odoo_shell.python` (added by #12): the interpreter that runs `odoo_bin`.
+  `odoo-bin` starts with `#!/usr/bin/env python3`, which is rarely the
+  virtual environment Odoo is installed in, so without it the route could not
+  run a usual installation. Optional: without it `odoo_bin` runs itself.
+- An ssh `host` and `user` are names or addresses (letters, digits, `.`,
+  `-`, `_`, `:`), never starting with `-`, so neither can become an ssh
+  option such as `-oProxyCommand=...` (#12).
 - Turbodoo never stores an ssh password or a private key. The ssh route
   relies on the user's own ssh setup.
 - `RouteDef.endpoint` names where a route goes, for people and for the
@@ -833,6 +840,47 @@ database of a local Odoo 19 or 20:
 
 Done on 2026-11-30 against Odoo 19.0 (Community, `turbodoo_example`), with
 the results in the table.
+
+### 12.2 The shell adapters (#12)
+
+`turbodoo.services.shells`: `odoo_shell`, `docker_exec` and `ssh` start
+`odoo-bin shell -d <the instance's database> [-c CONFIG] --log-level=warn`:
+
+| Route | Argument list |
+|---|---|
+| `odoo_shell` | `[python] odoo_bin shell ...`, relative paths from the workspace root |
+| `docker_exec` | `docker exec -i CONTAINER odoo shell ...`, or `docker compose -f FILE exec -T SERVICE odoo shell ...` |
+| `ssh` | `ssh -o BatchMode=yes -o ConnectTimeout=10 -T [-p PORT] [-l USER] -- HOST '<quoted command>'` |
+
+- They run only when the gate allows them: a workspace that is not trusted
+  gets `not_trusted`, and nothing starts.
+- **No prompt can happen.** The program runs in a session of its own, with no
+  terminal; ssh's `BatchMode` turns its prompts off; `docker exec` gets no
+  `-t`. Odoo's shell reads a script from a standard input that is not a
+  terminal, so the standard input carries Turbodoo's own fixed, read-only
+  script and then ends. (It cannot be `/dev/null`: the shell would then run
+  nothing. Nothing the user types ever reaches it.)
+- The script prints one marked JSON line: `odoo.release`'s version,
+  `env.cr.dbname` and `env.uid` (the superuser: U7, now observed), or one
+  page of `ir.module.module`. Odoo's shell rolls the transaction back when it
+  ends; the script never commits.
+- No secret is in the arguments (shell routes use provider `system`), and the
+  child's environment lacks every credential variable the settings or
+  `--credential-env` name.
+- A timeout (the route's, 30 s by default) kills the program and whatever it
+  started; it never blocks the interface (`asyncio`).
+- Failures: a program that does not start, a timeout, or ssh's exit 255 are
+  `network`; ssh's "Permission denied" is `authentication`; docker's
+  "permission denied" on its socket is `access_denied`; any other exit is
+  `unexpected_response`, with the last line of stderr.
+- Operations: `instance info` and `instance modules --route R`. Models and
+  fields stay JSON-2 operations (9.1).
+
+Tested with fake `odoo-bin`, `docker` and `ssh` executables on `PATH`. The
+`odoo_shell` route was run on 2026-11-30 against Odoo 19.0
+(`turbodoo_example`), next to its JSON-2 route: both reported 19.0 and the
+same database, the shell as user 1, the API key as user 2, so `instance info`
+said the routes agree. Docker and ssh were not run against real hosts.
 
 ## 13. Security expectations for every implementation
 
