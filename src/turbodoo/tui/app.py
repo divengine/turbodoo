@@ -4,7 +4,7 @@
 # _free_number, action_window, _initial_query, search_dialog, search, _replace, _select_in),
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
-# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); no Div, PHP, web or MCP features.
+# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); Add model and Add fields (turbodoo.tui.rad); no Div, PHP, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -140,6 +140,7 @@ from turbodoo.tui.git import (
     _GitWindow,
 )
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
+from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
 from turbodoo.tui.shadow import ShadowScreen
 from turbodoo.tui.shell import DropMenuBar, HintStatusLine
@@ -198,7 +199,7 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  Application):
+                  RadMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -299,6 +300,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("~O~pen file..."), Command.OPEN, "F3"),
                     Separator(),
                     MenuItem(_("New Odoo ~m~odule..."), CM_NEW_MODULE),
+                    MenuItem(_("Add mo~d~el to module..."), CM_ADD_MODEL),
+                    MenuItem(_("Add f~i~elds to model..."), CM_ADD_FIELDS),
                     Separator(),
                     MenuItem(_("~S~ave"), Command.SAVE, "F2"),
                     MenuItem(_("Save ~a~s..."), Command.SAVE_AS),
@@ -1050,6 +1053,10 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.find_in_files()
         elif command == CM_NEW_MODULE:
             await self.new_module()
+        elif command == CM_ADD_MODEL:
+            await self.add_model(info if isinstance(info, Path) else None)
+        elif command == CM_ADD_FIELDS:
+            await self.add_fields(info if isinstance(info, Path) else None)
         elif command in GIT_COMMANDS:
             await self.git_command(command)
         elif command in LSP_COMMANDS:

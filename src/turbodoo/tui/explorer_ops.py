@@ -3,7 +3,7 @@
 # changes: Turbodoo's Explorer, editors and Outline; the open folder can not be deleted; a delete warns about
 # windows with unsaved changes first; no Div includes, data files or breakpoints to follow.
 """File operations of the Explorer: new file / folder, rename, delete, move and copy (cut and paste,
-Move to..., drag and drop).
+Move to..., drag and drop); on an Odoo module, Add model and Add fields (turbodoo.tui.rad).
 
 ``ExplorerMixin`` is part of the app (it needs the editor windows and the dialogs); ``LocalMenu`` is the
 Borland-style local menu (Alt+F10 / right click). Nothing is created, moved or deleted outside the open
@@ -23,8 +23,10 @@ from textual_vision.constants import Command
 from textual_vision.menus import Menu, MenuBox, MenuItem, Separator
 
 from turbodoo.i18n import _, ngettext
+from turbodoo.services.rad import module_of
 from turbodoo.tui.dialogs import InputDialog, confirm, information
 from turbodoo.tui.explorer import ExplorerTree
+from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL
 from turbodoo.tui.shadow import install_shadows
 
 CM_TREE_OPEN = Command.USER + 40
@@ -49,9 +51,12 @@ LOCAL_ACTIONS = {
     CM_TREE_COPY: "copy",
     CM_TREE_PASTE: "paste",
     CM_TREE_MOVE: "move",
+    CM_ADD_MODEL: "add_model",
+    CM_ADD_FIELDS: "add_fields",
 }
 
-def local_menu(has_selection: bool, can_paste: bool = False) -> Menu:
+def local_menu(has_selection: bool, can_paste: bool = False, in_module: bool = False, python: bool = False) -> Menu:
+    """``in_module``: the bar is in an Odoo module (Add model); ``python``: on a Python file of one (Add fields)."""
     return Menu(
         items=[
             MenuItem(_('~O~pen'), CM_TREE_OPEN, _('Enter'), disabled=not has_selection),
@@ -67,6 +72,9 @@ def local_menu(has_selection: bool, can_paste: bool = False) -> Menu:
             MenuItem(_('~M~ove to...'), CM_TREE_MOVE, "", disabled=not has_selection),
             Separator(),
             MenuItem(_('Refre~s~h'), CM_TREE_REFRESH, "Ctrl+R"),
+            Separator(),
+            MenuItem(_('Add mod~e~l to module...'), CM_ADD_MODEL, "", disabled=not in_module),
+            MenuItem(_('Add f~i~elds...'), CM_ADD_FIELDS, "", disabled=not python),
         ]
     )
 
@@ -150,13 +158,24 @@ class ExplorerMixin:
     @work(group="explorer")
     async def tree_action(self, tree: ExplorerTree, action: str, at: tuple[int, int] | None = None) -> None:
         if action == "menu":
-            screen = LocalMenu(local_menu(tree.selected_path is not None, tree.clipboard is not None),
+            selected = tree.selected_path
+            module = module_of(selected, self.folder) if selected is not None else None  # type: ignore[attr-defined]
+            screen = LocalMenu(local_menu(selected is not None, tree.clipboard is not None, module is not None,
+                                          module is not None and selected.suffix == ".py"),
                                at or tree.cursor_screen_at())
             command = await self.push_screen_wait(screen)  # type: ignore[attr-defined]
             if command is None:
                 return
             action = LOCAL_ACTIONS[command]
         member = tree.member
+        if action in ("add_model", "add_fields"):
+            if action == "add_model":
+                await self.add_model(tree.selected_path)  # type: ignore[attr-defined]
+            else:
+                classes = ("class", "model", "transient", "abstract")
+                await self.add_fields(tree.selected_path,  # type: ignore[attr-defined]
+                                      member.name if member is not None and member.kind in classes else None)
+            return
         if member is not None and action in ("rename", "delete", "cut", "copy", "move"):
             # a class, a method, a field: part of a file, not a file
             self.notify(_('Rename, Delete, Cut, Copy and Move work on files and folders: the bar is on a part of {name}').format(  # type: ignore[attr-defined]
