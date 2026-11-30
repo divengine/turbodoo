@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Adapted from divengine/divide, packaging/appimage/AppRun, dd1d00891f1e98bab93c8aa1c8ac1f696000568c; changes: turbodoo's binary.
+# The AppImage's entry: the standalone turbodoo inside it.
+exec "$APPDIR/usr/bin/turbodoo" "$@"

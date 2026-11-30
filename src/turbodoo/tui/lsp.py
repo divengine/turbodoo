@@ -131,6 +131,7 @@ class LspMixin:
         self.python_setup = setup or PythonSetup()
         self._lsp: LspSession | None = None
         self._lsp_starting: asyncio.Future | None = None
+        self._lsp_pending: LspSession | None = None  # the session being started, stopped if Turbodoo exits meanwhile
         self._lsp_failed: str | None = None
         self._lsp_timers: dict[int, object] = {}
         self._lsp_completion_gen: dict[int, int] = {}
@@ -182,9 +183,15 @@ class LspMixin:
         session = LspSession(server, command, self.folder, self.effective_setup(),  # type: ignore[attr-defined]
                              on_diagnostics=self._lsp_diagnostics, on_message=self._lsp_message,
                              on_progress=self._lsp_progress_changed)
+        self._lsp_pending = session
         with self.busy(_("Starting {name}...").format(name=server.name)):  # type: ignore[attr-defined]
             ok = await session.start()
         self._lsp_starting = None
+        if self._lsp_pending is not session:  # stopped while it started (the folder changed, Turbodoo exits)
+            await session.stop()
+            future.set_result(None)
+            return None
+        self._lsp_pending = None
         if ok:
             self._lsp = session
             self.notify(_("{name} is ready").format(name=server.name), timeout=2)  # type: ignore[attr-defined]
@@ -206,6 +213,9 @@ class LspMixin:
         for token in list(self._lsp_progress):
             self._lsp_progress_changed(token, None)
         session, self._lsp = self._lsp, None
+        pending, self._lsp_pending = self._lsp_pending, None
+        if pending is not None:  # still starting: its start ends now, and lsp_ensure discards it
+            await pending.stop()
         self._lsp_failed = None
         self._lsp_warned = False
         for window in self.editors():  # type: ignore[attr-defined]

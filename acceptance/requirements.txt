@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Adapted from divengine/divide, acceptance/requirements.txt, dd1d00891f1e98bab93c8aa1c8ac1f696000568c; changes: Turbodoo's extras.
+# The acceptance tests' own tools, besides Turbodoo's ".[dev,python]" (pytest, pytest-asyncio).
+# Proof of concept: pinned exactly until the design is reviewed.
+tui-test==0.1.1   # real-terminal tests (Microsoft, MIT; native engine in the wheel, no Node)
+psutil==7.2.2     # the processes a test left behind, on Linux, macOS and Windows

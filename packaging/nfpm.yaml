@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Adapted from divengine/divide, packaging/nfpm.yaml, dd1d00891f1e98bab93c8aa1c8ac1f696000568c; changes: turbodoo's package.
+# Linux packages (deb, rpm, apk, Arch) around the standalone binary; built by .github/workflows/release.yml:
+#     VERSION=0.1.0 ARCH=amd64 nfpm package --config packaging/nfpm.yaml --packager deb --target out/
+name: turbodoo
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+section: devel
+maintainer: Divengine <https://github.com/divengine>
+description: |
+  An IDE for Odoo development, in the terminal.
+homepage: https://github.com/divengine/turbodoo
+license: GPL-3.0-or-later
+# Python completion and navigation need a Python and basedpyright; editing does not.
+recommends:
+  - python3
+contents:
+  - src: LICENSE
+    dst: /usr/share/licenses/turbodoo/LICENSE
+  - src: dist/turbodoo
+    dst: /usr/bin/turbodoo
+    file_info:
+      mode: 0755
+  - src: packaging/appimage/turbodoo.desktop
+    dst: /usr/share/applications/turbodoo.desktop
+  - src: packaging/turbodoo.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/turbodoo.svg

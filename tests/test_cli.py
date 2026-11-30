@@ -7,6 +7,7 @@ import io
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -71,6 +72,16 @@ def test_a_path_opens_the_tui_on_it(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None, setup=None: called.append(path) or cli.EXIT_OK)
     assert run(str(tmp_path))[0] == cli.EXIT_OK and run("tui", str(tmp_path))[0] == cli.EXIT_OK
     assert called == [tmp_path, tmp_path]
+
+
+def test_the_tuis_options_work_without_its_name(monkeypatch, tmp_path):
+    """``turbodoo --python PY PATH`` is ``turbodoo tui --python PY PATH`` (RT-002 found it refused)."""
+    called = []
+    monkeypatch.setattr(cli, "run_tui", lambda err, path=None, palette=None, colors=None, setup=None:
+                        called.append((path, setup.python)) or cli.EXIT_OK)
+    assert run("--python", sys.executable, str(tmp_path))[0] == cli.EXIT_OK
+    assert called == [(tmp_path, Path(sys.executable).absolute())]
+    assert run("--no-such-option")[0] == cli.EXIT_USAGE
 
 
 def test_a_missing_path_is_a_usage_error(tmp_path):
