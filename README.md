@@ -50,13 +50,16 @@ turbodoo path/to/model.py  # that file, in the folder of its addons
 turbodoo                 # the interface, nothing open yet (File > Open Folder, Ctrl+O)
 turbodoo about           # what Turbodoo is and what it runs on
 turbodoo about --json    # the same, as JSON
+turbodoo workspace init [DIR]           # create DIR/.turbodoo/settings.json: a workspace
+turbodoo workspace show [DIR] [--json]  # its sources and instances, and the global ones
+turbodoo workspace trust [DIR]          # let its shell, docker and ssh routes run programs
 turbodoo --version
 turbodoo --help
 ```
 
 To resolve `from odoo import ...` and `odoo.addons.<name>` against real
 source, tell Turbodoo where it is, on the command line or in **Options >
-Python and Odoo** (for the session):
+Python and Odoo** (kept in the workspace when one is open, else for the session):
 
 ```sh
 turbodoo ~/src/my-addons --python ~/venvs/odoo19 --odoo ~/src/odoo \
@@ -191,6 +194,18 @@ and the **Outline** of the active Python file at the right.
   The initial model is a new model (`_name`), not an extension of an existing
   one (`_inherit`). Its generated access rights give internal users
   (`base.group_user`) create, read, write and delete; narrow them as needed.
+- **Workspace** (**Instances > Workspace**): a folder with
+  `.turbodoo/settings.json`, found at or above the folder you open (or named
+  with `turbodoo tui --workspace DIR`). It holds non-secret settings only: its
+  name, its addon folders, its Odoo instances and their access routes, and
+  the Python setup of Options > Python and Odoo, which is saved there (paths
+  inside the workspace stay relative). Your own instances and the list of
+  trusted workspaces are in `~/.config/turbodoo/settings.json`. A malformed
+  file, an unknown key or anything that looks like a secret is reported with
+  the file and the setting, never ignored; saves are validated first and
+  atomic. The format and the rules are in
+  [docs/architecture/targets-and-capabilities.md](docs/architecture/targets-and-capabilities.md),
+  section 3.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,

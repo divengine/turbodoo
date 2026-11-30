@@ -550,6 +550,7 @@ class LspMixin:
             return
         if dialog.setup != self.python_setup:
             self.python_setup = dialog.setup
+            self.python_setup_saved(dialog.setup)  # type: ignore[attr-defined]  # the workspace keeps it
             await self.lsp_restart()
 
 

@@ -130,7 +130,8 @@ pages on 2026-11-28. **Level: documented**
 | command | options of one command | the user or a script | preference overrides; `--route`; `--credential-env` |
 
 - Turbodoo never assumes the current directory is a workspace. The user
-  opens one, either in the TUI or with a future `--workspace PATH` (#10).
+  opens one: the TUI finds it at or above the folder opened, as git finds a
+  repository, and `--workspace DIR` names it explicitly (#10, 3.7).
 - A run with no workspace works with the global settings only, for example
   to inspect a personal production instance.
 - **Choosing where an instance is stored is the user's decision.**
@@ -227,6 +228,36 @@ The other examples are a source-only workspace (`examples/local-addons`) and
 the Commander workspace (`examples/commander`). The Commander example also
 has the user's global file (`global-settings.json`), which holds the
 production instance and the trusted-workspace list.
+
+### 3.7 The files on disk (#10)
+
+`turbodoo.services.settings` reads and writes the two files; the core only
+validates and combines what was read.
+
+| What | Rule |
+|---|---|
+| Global file | `settings.json` beside the preferences: `$XDG_CONFIG_HOME/turbodoo/`, else `~/.config/turbodoo/`; `%APPDATA%\turbodoo\` on Windows without `XDG_CONFIG_HOME`. A missing file is empty settings. |
+| Workspace | the nearest folder at or above the opened folder that holds `.turbodoo/settings.json`, or the folder of `--workspace DIR`. The current directory is never assumed: `turbodoo workspace show` looks from the folder it is given, or the current one, because that is what the command names. |
+| Reading | not UTF-8, not JSON (with line and column), a key repeated in one object, larger than 1 MiB: an `invalid_settings` problem that names the file. Then the rules of 3.3. |
+| Saving | every change reads the file again, applies the change, checks that the result reads back as the same settings (so a secret or a broken reference is never written), and replaces the file atomically (temporary file, `fsync`, rename; the old file's permissions are kept). |
+| Creating | `turbodoo workspace init [DIR]` (or Instances > Workspace > Create) writes the folder's name and the addon folders found in it (the folder itself, or its direct subfolders that hold modules), never over an existing file. |
+| Instances | saved in the scope the user chooses; a name the other scope already uses is refused. Moving one between scopes writes the new place first, then removes the old one. |
+| Trust | `turbodoo workspace trust [DIR]`, or Instances > Workspace > Trust, adds the folder (absolute, with `/`) to `trusted_workspaces`, after a confirmation in the TUI. A moved or copied workspace is another folder, untrusted again. |
+
+**Schema addition, `python` (workspace only).** Options > Python and Odoo is
+saved in the workspace, so the language server and the debugger find the same
+interpreter and source next time:
+
+```json
+"python": {"interpreter": ".venv", "odoo": "/home/dev/src/odoo", "addons": ["addons", "vendor/oca/web"]}
+```
+
+The keys are `interpreter`, `odoo`, `enterprise` and `addons` (a list). They
+are paths, with the rules of 3.4: a path inside the workspace is saved
+relative to it, so it moves with the folder. The section is refused in global
+settings. The command line's `--python`, `--odoo`, `--enterprise` and
+`--addons` win for that run. It is an optional key of schema 1: no earlier
+file changes meaning, and no release had schema 1 before it.
 
 ## 4. Instances and routes
 

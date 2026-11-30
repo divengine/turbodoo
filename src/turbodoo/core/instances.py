@@ -9,8 +9,9 @@ routes. Each route has its own credential, its own capabilities and its own
 identity on the server; nothing is inherited from another route
 (docs/architecture/targets-and-capabilities.md, 4 and 5).
 
-Every function here is pure: settings arrive as mappings, nothing is read
-from disk, nothing is executed, and no secret is ever looked up.
+Every function here is pure: settings arrive as mappings (and leave as mappings:
+``dump_instance``), nothing is read from disk, nothing is executed, and no
+secret is ever looked up.
 """
 
 from __future__ import annotations
@@ -345,6 +346,47 @@ def parse_instance(name: str, data: object) -> Outcome[InstanceDef]:
     if out.problems:
         return Outcome.failure(*out.problems)
     return Outcome.success(InstanceDef(name, database, label, tuple(sources), tuple(routes)))
+
+
+_ROUTE_ORDER = ("host", "user", "port", "container", "compose_file", "service", "python", "odoo_bin", "config")
+
+
+def dump_route(route: RouteDef) -> dict[str, object]:
+    """A route's settings entry: ``parse_instance`` reads it back as the same route. Defaults are left out."""
+    data: dict[str, object] = {"name": route.name, "kind": route.kind.value}
+    if route.kind in HTTP_ROUTES:
+        data["url"] = route.url
+        if route.insecure_http:
+            data["insecure_http"] = True
+    else:
+        for key in sorted(ROUTE_KEYS[route.kind], key=_ROUTE_ORDER.index):
+            value = getattr(route, key)
+            if value is None or (route.kind is RouteKind.DOCKER_EXEC and key == "odoo_bin" and value == "odoo"):
+                continue
+            data[key] = value
+    ref = route.credential
+    if ref != CredentialRef(DEFAULT_PROVIDER[route.kind]):
+        credential: dict[str, object] = {"provider": ref.provider.value}
+        if ref.account is not None:
+            credential["account"] = ref.account
+        if ref.variable is not None:
+            credential["variable"] = ref.variable
+        data["credential"] = credential
+    return data
+
+
+def dump_instance(instance: InstanceDef) -> dict[str, object]:
+    """An instance's settings entry, without its name (the key it is stored under). Never a secret."""
+    data: dict[str, object] = {}
+    if instance.label is not None:
+        data["label"] = instance.label
+    if instance.database is not None:
+        data["database"] = instance.database
+    if instance.sources:
+        data["sources"] = list(instance.sources)
+    if instance.routes:
+        data["routes"] = [dump_route(r) for r in instance.routes]
+    return data
 
 
 # ------------------------------------------------------------------ credentials

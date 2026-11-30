@@ -6,6 +6,7 @@ Commands:
 - ``turbodoo [PATH]`` or ``turbodoo tui [PATH]``: the terminal user interface, with the folder (or the
   file, in its folder) ``PATH`` open;
 - ``turbodoo about [--json]``: what Turbodoo is and what it runs on;
+- ``turbodoo workspace show|init|trust [DIR]``: a workspace's settings (``turbodoo.cli.workspace``);
 - ``turbodoo --version`` and ``turbodoo --help``.
 
 Exit codes are stable (scripts may rely on them):
@@ -32,6 +33,7 @@ from typing import TextIO
 
 from turbodoo import __version__
 from turbodoo.core.about import about_lines
+from turbodoo.cli import workspace as workspace_cli
 from turbodoo.i18n import _
 from turbodoo.services.about import about
 
@@ -44,6 +46,7 @@ EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
 EXIT_INTERRUPTED = 130
+COMMAND_NAMES = ("about", "tui", "workspace", "instance")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -58,6 +61,9 @@ def build_parser() -> argparse.ArgumentParser:
     about_cmd.add_argument("--json", action="store_true", help=_("print the result as JSON"))
     tui_cmd = commands.add_parser("tui", help=_("start the terminal user interface (the default)"))
     tui_cmd.add_argument("path", nargs="?", type=Path, help=_("a folder of Odoo addons (or a file) to open"))
+    tui_cmd.add_argument("--workspace", type=Path, metavar="DIR",
+                         help=_("the workspace (the folder with .turbodoo/settings.json; default: the one that "
+                                "holds PATH)"))
     tui_cmd.add_argument("--palette", choices=PALETTES,
                          help=_("colour theme (default: the one chosen in Options > Colors, else turbo-pascal)"))
     tui_cmd.add_argument("--colors", choices=DEPTHS,
@@ -69,6 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     python.add_argument("--enterprise", type=Path, metavar="DIR", help=_("the Odoo Enterprise addons folder"))
     python.add_argument("--addons", type=Path, metavar="DIR", action="append", default=[],
                         help=_("a folder of custom addons (repeat it for more)"))
+    workspace_cli.add_parser(commands)
     return parser
 
 
@@ -95,16 +102,21 @@ def python_setup(args: argparse.Namespace):
 
 
 def run_tui(err: TextIO, path: Path | None = None, palette: str | None = None, colors: str | None = None,
-            setup=None) -> int:
+            setup=None, workspace: Path | None = None) -> int:
     if path is not None and not path.exists():
         err.write(_("turbodoo: {path}: no such file or folder").format(path=path) + "\n")
+        return EXIT_USAGE
+    if workspace is not None and not (workspace / ".turbodoo" / "settings.json").is_file():
+        err.write(_("turbodoo: {path}: no .turbodoo/settings.json there (turbodoo workspace init creates it)").format(
+            path=workspace) + "\n")
         return EXIT_USAGE
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         err.write(_("turbodoo: the terminal user interface needs an interactive terminal") + "\n")
         return EXIT_FAILURE
     from turbodoo.tui.app import run  # imported here: Textual is loaded only for the TUI
 
-    return run(path, palette=palette, colors=colors, python=setup)
+    return run(path or workspace, palette=palette, colors=colors, python=setup,
+               workspace=workspace.expanduser().resolve() if workspace is not None else None)
 
 
 def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: TextIO | None = None) -> int:
@@ -113,7 +125,7 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     err = err if err is not None else sys.stderr
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and not argv[0].startswith("-") and argv[0] not in ("about", "tui") and Path(argv[0]).exists():
+    if argv and not argv[0].startswith("-") and argv[0] not in COMMAND_NAMES and Path(argv[0]).exists():
         argv.insert(0, "tui")  # turbodoo PATH: the TUI on that folder
     try:
         args = parser.parse_args(argv)
@@ -122,13 +134,15 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     try:
         if args.command == "about":
             return run_about(args.json, out)
+        if args.command == "workspace":
+            return workspace_cli.run(args, out, err)
         setup, problems = python_setup(args)
         if problems:
             for problem in problems:
                 err.write(f"turbodoo: {problem}\n")
             return EXIT_USAGE
         return run_tui(err, getattr(args, "path", None), getattr(args, "palette", None), getattr(args, "colors", None),
-                       setup=setup)
+                       setup=setup, workspace=getattr(args, "workspace", None))
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
 

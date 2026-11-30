@@ -4,7 +4,8 @@
 # _free_number, action_window, _initial_query, search_dialog, search, _replace, _select_in),
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
-# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); no Div, PHP, web or MCP features.
+# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); the Instances menu
+# (turbodoo.tui.workspace); no Div, PHP, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -144,6 +145,7 @@ from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
 from turbodoo.tui.shadow import ShadowScreen
 from turbodoo.tui.shell import DropMenuBar, HintStatusLine
 from turbodoo.tui.windows import LocationsWindow
+from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
 
 (CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND, CM_REPLACE, CM_FIND_AGAIN, CM_FIND_IN_FILES, CM_GOTO_LINE,
  CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL, CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n
@@ -198,7 +200,7 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  Application):
+                  WorkspaceMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -245,7 +247,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
     ] + [Binding(f"alt+{n}", f"window({n})", show=False) for n in range(1, 10)]
 
     def __init__(self, path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
-                 python: PythonSetup | None = None) -> None:
+                 python: PythonSetup | None = None, workspace: Path | None = None) -> None:
         fix_alt_keys()  # the TUI's own terminal compatibility (turbodoo.tui.compat)
         saved = preferences.load()
         palette = palette or saved.get("palette")
@@ -270,6 +272,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self._outline_timer = None
         self._lsp_init(python)
         self._debug_init()
+        self._workspace_init(workspace, python is not None and python != PythonSetup())
 
     # ------------------------------------------------------------ the shell
     def watch_theme(self, name: str) -> None:
@@ -353,6 +356,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     Separator(),
                     MenuItem(_("~D~iff of the file"), CM_GIT_DIFF_FILE),
                     MenuItem(_("File h~i~story"), CM_GIT_FILE_HISTORY)),
+            SubMenu(_("~I~nstances"),
+                    MenuItem(_("~W~orkspace..."), CM_WORKSPACE)),
             SubMenu(_("~W~indow"),
                     MenuItem(_("~E~xplorer"), CM_EXPLORER, "Ctrl+B"),
                     MenuItem(_("~O~utline"), CM_OUTLINE, "Alt+L"),
@@ -393,6 +398,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
 
     def on_mount(self) -> None:
         if self.start_path is None:
+            self.load_workspace()  # the global settings (and --workspace's)
             self.show_welcome()
         else:
             self.run_command(CM_OPEN_FOLDER, self.start_path)
@@ -738,6 +744,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     window.close()
             self.folder = folder
             self.sub_title = shown_path(folder)
+            self.load_workspace()  # the workspace at or above it, and its Python setup
             self.insert_window(ExplorerWindow(folder, icons=self.icons, number=self.free_number()))
             self.show_outline(focus=False)
             self.call_after_refresh(self.layout_windows)
@@ -1050,6 +1057,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.find_in_files()
         elif command == CM_NEW_MODULE:
             await self.new_module()
+        elif command in WORKSPACE_COMMANDS:
+            await self.workspace_command(command, info)
         elif command in GIT_COMMANDS:
             await self.git_command(command)
         elif command in LSP_COMMANDS:
@@ -1105,7 +1114,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
 
 
 def run(path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
-        python: PythonSetup | None = None) -> int:
+        python: PythonSetup | None = None, workspace: Path | None = None) -> int:
     """Run the TUI until the user exits; the exit code for the CLI."""
-    result = TurbodooApp(path, palette=palette, colors=colors, python=python).run()
+    result = TurbodooApp(path, palette=palette, colors=colors, python=python, workspace=workspace).run()
     return result if isinstance(result, int) else 0
