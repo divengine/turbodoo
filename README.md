@@ -36,7 +36,8 @@ language server, which brings its own Node.js; the debugger needs
 .venv/bin/pip install ".[python]"     # or: uv tool install ".[python]"
 ```
 
-or install `basedpyright` into the project's own virtual environment. Any
+or install `basedpyright` into the project's own virtual environment.
+`.[keyring]` adds the OS secure store for connection secrets. Any
 `basedpyright-langserver` or `pyright-langserver` on the `PATH` works too.
 Without one, Turbodoo works as before and says how to install it. debugpy
 runs from Turbodoo's own environment and debugs programs of any Python 3.8+
@@ -206,6 +207,17 @@ and the **Outline** of the active Python file at the right.
   atomic. The format and the rules are in
   [docs/architecture/targets-and-capabilities.md](docs/architecture/targets-and-capabilities.md),
   section 3.
+- **Connections** (**Instances > Manage connections**): add, edit, remove
+  and test named Odoo instances and their routes (the JSON-2 API, an
+  `odoo-bin shell`, docker, ssh), and choose for each one where it is saved
+  (the workspace, shared with the folder, or your global settings, private)
+  and where its secret comes from: **this session only** (asked without
+  echo, kept in memory until Turbodoo exits), the **OS secure store**
+  (install `turbodoo[keyring]`; without it, or with only an insecure
+  backend, Turbodoo says so and never falls back to a file), an
+  **environment variable** you name (for automation), or **system** for
+  shell routes (docker permissions, your ssh agent). Secrets never go into
+  settings, messages or logs. An encrypted vault is planned.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,

@@ -195,6 +195,11 @@ program, so these routes run only in a **trusted** workspace.
 - HTTP routes still work in an untrusted workspace. Their secret slot
   (5.3) is bound to the endpoint, so a workspace that names another host
   finds no stored secret for it.
+- An instance defined in the user's **global** settings is the user's own
+  file, not a workspace's: its program-running routes need no workspace
+  trust (#11). This closes a gap of the first contract, where such a route
+  could never run in a run without a workspace (`Workspace.trusted` is then
+  false). `services.instances.Inspector.trusted_for` applies it.
 
 ### 3.6 Example
 
@@ -381,6 +386,26 @@ real adapter exists (#11).
 - Until the vault exists, its provider (#11) answers a route set to `vault` with
   `CREDENTIAL_UNAVAILABLE`. It is never silently served by another
   provider.
+
+### 5.6 What #11 implements
+
+- `turbodoo.services.credentials.Secrets` carries out a `CredentialPlan`,
+  one per run: `session` secrets in memory, keyed by instance, route and
+  slot (two instances on one server never share one); `os_store` through the
+  optional `keyring` package, with the `fail`, `null` and `keyrings.alt`
+  (plaintext) backends refused; `env` reads only the named variable;
+  `vault` answers `credential_unavailable`.
+- A refused credential (`authentication`) drops that route's session
+  secret, so it is asked again; nothing else is forgotten.
+- Every text an adapter returns is redacted of the secrets in use before it
+  becomes a `Problem`, evidence, a notification or JSON output.
+- Instances > Manage connections lists the instances with their scope, adds,
+  edits (including moving between workspace and global settings), removes and
+  tests them; each route chooses its provider, and **Secret...** enters a
+  session secret or stores one in the OS store. The secret input shows only
+  `*`, never joins an input history, and names the instance, route,
+  endpoint, database and account. A kind without an adapter, or a stand-in,
+  is labelled "not functional".
 
 ## 6. Versions and compatibility
 
