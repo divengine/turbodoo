@@ -165,8 +165,8 @@ class LspMixin:
         session = self.lsp_session()
         if session is not None:
             return session
-        if self._lsp_failed is not None or self.folder is None:  # type: ignore[attr-defined]
-            return None
+        if self._lsp_failed is not None or self.folder is None or getattr(self, "exiting", False):  # type: ignore[attr-defined]
+            return None  # exiting: a change still on its way must not start a server again
         if self._lsp_starting is not None:
             return await asyncio.shield(self._lsp_starting)
         found = self.lsp_server()

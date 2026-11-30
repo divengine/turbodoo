@@ -28,9 +28,14 @@ def _die_with_parent() -> None:  # runs in the child, before exec
     ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
-def options() -> dict:
-    """Keyword arguments for ``asyncio.create_subprocess_exec``."""
-    return {"preexec_fn": _die_with_parent} if sys.platform.startswith("linux") else {}
+def options(*, group: bool = False) -> dict:
+    """Keyword arguments for ``asyncio.create_subprocess_exec``. ``group``: on POSIX the process leads a session
+    (and process group) of its own, so ``kill_group`` also ends what it started (basedpyright's wrapper starts
+    node: killing the wrapper alone left node running)."""
+    found = {"preexec_fn": _die_with_parent} if sys.platform.startswith("linux") else {}
+    if group and sys.platform != "win32":
+        found["start_new_session"] = True
+    return found
 
 
 def track(process):
@@ -46,6 +51,20 @@ def kill(process) -> None:
     try:
         process.kill()
     except (ProcessLookupError, OSError):
+        pass
+
+
+def kill_group(process) -> None:
+    """Kill what is left of the process group ``process`` leads (started with ``options(group=True)``), the
+    leader too if it still runs. Call it as the leader ends: its id is not reused while the group has members."""
+    if sys.platform == "win32":
+        kill(process)
+        return
+    import os
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
         pass
 
 

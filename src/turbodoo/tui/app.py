@@ -996,6 +996,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             for each in self.editors():
                 if not await self.close_editor(each):
                     return
+            self.exiting = True  # nothing starts a server again (a document change on its way)
             await self.lsp_stop()
             await self.debug_quit()
             self.exit(0)
