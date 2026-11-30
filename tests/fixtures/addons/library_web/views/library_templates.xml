@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="book_card" name="Book card">
+        <div class="o_library_card">
+            <t t-esc="book.name"/>
+            <t t-if="book.pages">
+                <span t-out="book.pages"/> pages
+            </t>
+        </div>
+    </template>
+
+    <template id="book_page" name="Book page">
+        <t t-call="library_web.book_card"/>
+    </template>
+</odoo>
