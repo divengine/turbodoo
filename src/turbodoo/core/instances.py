@@ -9,8 +9,9 @@ routes. Each route has its own credential, its own capabilities and its own
 identity on the server; nothing is inherited from another route
 (docs/architecture/targets-and-capabilities.md, 4 and 5).
 
-Every function here is pure: settings arrive as mappings, nothing is read
-from disk, nothing is executed, and no secret is ever looked up.
+Every function here is pure: settings arrive as mappings (and leave as mappings:
+``dump_instance``), nothing is read from disk, nothing is executed, and no
+secret is ever looked up.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ NAME_RULE = "1-64 lowercase letters, digits, '-' or '_', starting with a letter 
 SECRET_KEYS = frozenset({"api_key", "apikey", "key", "password", "passwd", "passphrase", "secret", "token",
                          "bearer", "private_key", "identity_file"})
 ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+SSH_WORD = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._:\[\]-]*")
 
 
 class RouteKind(enum.Enum):
@@ -88,6 +90,7 @@ class RouteDef:
     url: str | None = None            # HTTP routes: normalised, no user, query or fragment
     insecure_http: bool = False       # HTTP routes: plain http:// to a host that is not loopback, acknowledged
     odoo_bin: str | None = None       # shell routes: the program (a workspace path for odoo_shell)
+    python: str | None = None         # odoo_shell: the interpreter that runs odoo_bin (else odoo_bin runs itself)
     config: str | None = None         # shell routes: the Odoo configuration file
     compose_file: str | None = None   # docker_exec: a workspace path, with service
     service: str | None = None        # docker_exec: the compose service
@@ -136,7 +139,7 @@ COMMON_ROUTE_KEYS = frozenset({"name", "kind", "credential"})
 ROUTE_KEYS = {
     RouteKind.JSON2: frozenset({"url", "insecure_http"}),
     RouteKind.LEGACY_RPC: frozenset({"url", "insecure_http"}),
-    RouteKind.ODOO_SHELL: frozenset({"odoo_bin", "config"}),
+    RouteKind.ODOO_SHELL: frozenset({"python", "odoo_bin", "config"}),
     RouteKind.DOCKER_EXEC: frozenset({"compose_file", "service", "container", "odoo_bin", "config"}),
     RouteKind.SSH: frozenset({"host", "user", "port", "odoo_bin", "config"}),
 }
@@ -287,7 +290,7 @@ def _route(data: object, index: int, database: str | None, out: _Collector) -> R
     else:
         if database is None:
             out.bad(where, f"a {kind.value} route opens one database: set the instance's database", name)
-        for key in ("odoo_bin", "config", "compose_file", "service", "container", "host", "user"):
+        for key in ("python", "odoo_bin", "config", "compose_file", "service", "container", "host", "user"):
             if key in ROUTE_KEYS[kind]:
                 fields[key] = _text(data, key, where, out, name)
         if kind is RouteKind.ODOO_SHELL and not fields["odoo_bin"]:
@@ -300,6 +303,10 @@ def _route(data: object, index: int, database: str | None, out: _Collector) -> R
         if kind is RouteKind.SSH:
             if not fields["host"]:
                 out.bad(f"{where}.host", "an ssh route needs a host", name)
+            for key in ("host", "user"):  # never an option of ssh's: "-oProxyCommand=..." would run a program
+                if fields[key] and not SSH_WORD.fullmatch(fields[key]):
+                    out.bad(f"{where}.{key}", f"an ssh {key} is a name or an address (letters, digits, '.', '-', "
+                            "'_', ':'), not starting with '-'", name)
             if not fields["odoo_bin"]:
                 out.bad(f"{where}.odoo_bin", "an ssh route needs odoo_bin: the odoo-bin on that host", name)
             port = data.get("port")
@@ -345,6 +352,47 @@ def parse_instance(name: str, data: object) -> Outcome[InstanceDef]:
     if out.problems:
         return Outcome.failure(*out.problems)
     return Outcome.success(InstanceDef(name, database, label, tuple(sources), tuple(routes)))
+
+
+_ROUTE_ORDER = ("host", "user", "port", "container", "compose_file", "service", "python", "odoo_bin", "config")
+
+
+def dump_route(route: RouteDef) -> dict[str, object]:
+    """A route's settings entry: ``parse_instance`` reads it back as the same route. Defaults are left out."""
+    data: dict[str, object] = {"name": route.name, "kind": route.kind.value}
+    if route.kind in HTTP_ROUTES:
+        data["url"] = route.url
+        if route.insecure_http:
+            data["insecure_http"] = True
+    else:
+        for key in sorted(ROUTE_KEYS[route.kind], key=_ROUTE_ORDER.index):
+            value = getattr(route, key)
+            if value is None or (route.kind is RouteKind.DOCKER_EXEC and key == "odoo_bin" and value == "odoo"):
+                continue
+            data[key] = value
+    ref = route.credential
+    if ref != CredentialRef(DEFAULT_PROVIDER[route.kind]):
+        credential: dict[str, object] = {"provider": ref.provider.value}
+        if ref.account is not None:
+            credential["account"] = ref.account
+        if ref.variable is not None:
+            credential["variable"] = ref.variable
+        data["credential"] = credential
+    return data
+
+
+def dump_instance(instance: InstanceDef) -> dict[str, object]:
+    """An instance's settings entry, without its name (the key it is stored under). Never a secret."""
+    data: dict[str, object] = {}
+    if instance.label is not None:
+        data["label"] = instance.label
+    if instance.database is not None:
+        data["database"] = instance.database
+    if instance.sources:
+        data["sources"] = list(instance.sources)
+    if instance.routes:
+        data["routes"] = [dump_route(r) for r in instance.routes]
+    return data
 
 
 # ------------------------------------------------------------------ credentials

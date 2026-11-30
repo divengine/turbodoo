@@ -28,6 +28,8 @@ dependencies = ["textual[syntax]>=8.2,<9", "textual-vision==0.0.1", "pygls>=2.1,
 [project.optional-dependencies]
 # The Python language server (MIT; it brings its own Node.js runtime) and debugpy, the debugger (MIT).
 python = ["basedpyright>=1.30", "debugpy>=1.8"]
+# The OS secure store for route secrets (MIT): the os_store credential provider (#11).
+keyring = ["keyring>=24"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3"]
 
 [project.urls]

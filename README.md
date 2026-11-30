@@ -37,7 +37,8 @@ language server, which brings its own Node.js; the debugger needs
 .venv/bin/pip install ".[python]"     # or: uv tool install ".[python]"
 ```
 
-or install `basedpyright` into the project's own virtual environment. Any
+or install `basedpyright` into the project's own virtual environment.
+`.[keyring]` adds the OS secure store for connection secrets. Any
 `basedpyright-langserver` or `pyright-langserver` on the `PATH` works too.
 Without one, Turbodoo works as before and says how to install it. debugpy
 runs from Turbodoo's own environment and debugs programs of any Python 3.8+
@@ -55,13 +56,19 @@ turbodoo models PATH     # the Odoo models of those addons, by module (static: f
 turbodoo models PATH sale.order --depth 2 [--incoming] [--json]  # one model: fields, extenders, relations
 turbodoo about           # what Turbodoo is and what it runs on
 turbodoo about --json    # the same, as JSON
+turbodoo workspace init [DIR]           # create DIR/.turbodoo/settings.json: a workspace
+turbodoo workspace show [DIR] [--json]  # its sources and instances, and the global ones
+turbodoo workspace trust [DIR]          # let its shell, docker and ssh routes run programs
+turbodoo instance info NAME [--workspace DIR] [--json]   # version, database and user of each route
+turbodoo instance models|modules NAME [--offset N] [--limit N]
+turbodoo instance fields NAME MODEL
 turbodoo --version
 turbodoo --help
 ```
 
 To resolve `from odoo import ...` and `odoo.addons.<name>` against real
 source, tell Turbodoo where it is, on the command line or in **Options >
-Python and Odoo** (for the session):
+Python and Odoo** (kept in the workspace when one is open, else for the session):
 
 ```sh
 turbodoo ~/src/my-addons --python ~/venvs/odoo19 --odoo ~/src/odoo \
@@ -274,6 +281,48 @@ and the **Outline** of the active file at the right.
   reason. Apply writes only if every file is still byte-identical to the
   preview (hash check) and the edited ones are saved atomically; a file with
   unsaved changes in an editor stops it, and open editors show the new text.
+- **Workspace** (**Instances > Workspace**): a folder with
+  `.turbodoo/settings.json`, found at or above the folder you open (or named
+  with `turbodoo tui --workspace DIR`). It holds non-secret settings only: its
+  name, its addon folders, its Odoo instances and their access routes, and
+  the Python setup of Options > Python and Odoo, which is saved there (paths
+  inside the workspace stay relative). Your own instances and the list of
+  trusted workspaces are in `~/.config/turbodoo/settings.json`. A malformed
+  file, an unknown key or anything that looks like a secret is reported with
+  the file and the setting, never ignored; saves are validated first and
+  atomic. The format and the rules are in
+  [docs/architecture/targets-and-capabilities.md](docs/architecture/targets-and-capabilities.md),
+  section 3.
+- **Connections** (**Instances > Manage connections**): add, edit, remove
+  and test named Odoo instances and their routes (the JSON-2 API, an
+  `odoo-bin shell`, docker, ssh), and choose for each one where it is saved
+  (the workspace, shared with the folder, or your global settings, private)
+  and where its secret comes from: **this session only** (asked without
+  echo, kept in memory until Turbodoo exits), the **OS secure store**
+  (install `turbodoo[keyring]`; without it, or with only an insecure
+  backend, Turbodoo says so and never falls back to a file), an
+  **environment variable** you name (for automation), or **system** for
+  shell routes (docker permissions, your ssh agent). Secrets never go into
+  settings, messages or logs. An encrypted vault is planned.
+- **Instances** (**Instances > Inspect instance**, `turbodoo instance`):
+  read-only metadata of a running Odoo 19 or 20 through its **JSON-2 API**
+  and an API key: the version, the database and the key's user, then the
+  models, a model's fields and the modules, a bounded page at a time.
+  Errors say what happened (`authentication`, `access_denied`,
+  `api_unavailable`, `network`, `unsupported`...), never with the key. Tried
+  on a local Odoo 19.0; Odoo 20 is implemented from its source and not yet
+  run against. No record is ever written. The API needs an Odoo plan that
+  includes it (on Odoo Online, the Custom plan).
+  The same instance may also be reached through an **`odoo-bin shell`** on
+  this machine, **docker** (`docker exec` or `docker compose exec`) or
+  **ssh** (your agent and configuration, `BatchMode`: never a password
+  prompt): `instance info` then reports the version, database and user of
+  each route and whether they agree, and `instance modules --route shell`
+  lists the modules through it. These routes run programs that the settings
+  name, so they run only in a workspace you trusted (`turbodoo workspace
+  trust`, or Instances > Workspace), or for your own global instances.
+  The local shell route was tried on Odoo 19.0; docker and ssh only with
+  test stand-ins.
 - **Windows**: Tile and Cascade arrange the editors, F5 zooms, F6 and
   Shift+F6 cycle, Alt+1..9 go to a window by its number.
 - **Safety**: Turbodoo asks before closing or exiting with unsaved changes,

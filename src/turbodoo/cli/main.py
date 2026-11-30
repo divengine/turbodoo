@@ -9,6 +9,9 @@ Commands:
 - ``turbodoo addons [PATH] [--json] [--files]``: the Odoo addons in a folder, read without running anything;
 - ``turbodoo models [PATH] [MODEL] [--json] [--depth N] [--incoming]``: their models, from the Python source;
   with MODEL, its fields, extenders and relations;
+- ``turbodoo workspace show|init|trust [DIR]``: a workspace's settings (``turbodoo.cli.workspace``);
+- ``turbodoo instance info|models|fields|modules INSTANCE``: a configured Odoo instance, read-only
+  (``turbodoo.cli.instance``);
 - ``turbodoo --version`` and ``turbodoo --help``.
 
 Exit codes are stable (scripts may rely on them):
@@ -35,6 +38,8 @@ from typing import TextIO
 
 from turbodoo import __version__
 from turbodoo.core.about import about_lines
+from turbodoo.cli import instance as instance_cli
+from turbodoo.cli import workspace as workspace_cli
 from turbodoo.i18n import _
 from turbodoo.services.about import about
 
@@ -43,7 +48,7 @@ PALETTES = ["turbo-pascal", "turbo-c", "free-pascal", "modern-dark", "phosphor-w
             "phosphor-green-black", "phosphor-amber", "phosphor-amber-black"]
 DEPTHS = ["auto", "truecolor", "256", "16"]
 
-COMMAND_NAMES = ("about", "addons", "models", "tui")  # a folder with one of these names is opened with: turbodoo tui NAME
+COMMAND_NAMES = ("about", "addons", "instance", "models", "tui", "workspace")  # a folder with one of these names is opened with: turbodoo tui NAME
 
 EXIT_OK = 0
 EXIT_FAILURE = 1
@@ -75,6 +80,9 @@ def build_parser() -> argparse.ArgumentParser:
     models_cmd.add_argument("--incoming", action="store_true", help=_("also the fields of other models pointing to it"))
     tui_cmd = commands.add_parser("tui", help=_("start the terminal user interface (the default)"))
     tui_cmd.add_argument("path", nargs="?", type=Path, help=_("a folder of Odoo addons (or a file) to open"))
+    tui_cmd.add_argument("--workspace", type=Path, metavar="DIR",
+                         help=_("the workspace (the folder with .turbodoo/settings.json; default: the one that "
+                                "holds PATH)"))
     tui_cmd.add_argument("--palette", choices=PALETTES,
                          help=_("colour theme (default: the one chosen in Options > Colors, else turbo-pascal)"))
     tui_cmd.add_argument("--colors", choices=DEPTHS,
@@ -86,6 +94,8 @@ def build_parser() -> argparse.ArgumentParser:
     python.add_argument("--enterprise", type=Path, metavar="DIR", help=_("the Odoo Enterprise addons folder"))
     python.add_argument("--addons", type=Path, metavar="DIR", action="append", default=[],
                         help=_("a folder of custom addons (repeat it for more)"))
+    workspace_cli.add_parser(commands)
+    instance_cli.add_parser(commands)
     return parser
 
 
@@ -151,16 +161,21 @@ def python_setup(args: argparse.Namespace):
 
 
 def run_tui(err: TextIO, path: Path | None = None, palette: str | None = None, colors: str | None = None,
-            setup=None) -> int:
+            setup=None, workspace: Path | None = None) -> int:
     if path is not None and not path.exists():
         err.write(_("turbodoo: {path}: no such file or folder").format(path=path) + "\n")
+        return EXIT_USAGE
+    if workspace is not None and not (workspace / ".turbodoo" / "settings.json").is_file():
+        err.write(_("turbodoo: {path}: no .turbodoo/settings.json there (turbodoo workspace init creates it)").format(
+            path=workspace) + "\n")
         return EXIT_USAGE
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         err.write(_("turbodoo: the terminal user interface needs an interactive terminal") + "\n")
         return EXIT_FAILURE
     from turbodoo.tui.app import run  # imported here: Textual is loaded only for the TUI
 
-    return run(path, palette=palette, colors=colors, python=setup)
+    return run(path or workspace, palette=palette, colors=colors, python=setup,
+               workspace=workspace.expanduser().resolve() if workspace is not None else None)
 
 
 def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: TextIO | None = None) -> int:
@@ -183,13 +198,17 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
             return run_addons(args.path, args.json, args.files, out, err)
         if args.command == "models":
             return run_models(args, out, err)
+        if args.command == "workspace":
+            return workspace_cli.run(args, out, err)
+        if args.command == "instance":
+            return instance_cli.run(args, out, err)
         setup, problems = python_setup(args)
         if problems:
             for problem in problems:
                 err.write(f"turbodoo: {problem}\n")
             return EXIT_USAGE
         return run_tui(err, getattr(args, "path", None), getattr(args, "palette", None), getattr(args, "colors", None),
-                       setup=setup)
+                       setup=setup, workspace=getattr(args, "workspace", None))
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
 
