@@ -267,3 +267,24 @@ async def test_finds_history_is_kept_in_the_preferences_and_offered_again(addon)
         await pilot.press("end", *["backspace"] * 30, "down")  # an empty line, then its history
         await wait_for(pilot, lambda: "library.tag" in "\n".join(
             strip.text for strip in again.screen._compositor.render_strips()), what="the history's list")
+
+
+async def test_typing_in_a_file_dialog_replaces_the_proposed_name(addon):
+    """File > Save as proposes the file's name, selected: typing replaces it (TurboFrame's file dialog does so
+    only when the application asks, FileDialog.SELECT_NAME, which turbodoo.tui.dialogs sets)."""
+    from turbodoo.tui.dialogs import FileDialog
+
+    app = TurbodooApp(addon / "library" / "models" / "library_book.py")
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        editor_of(app).editor.focus()
+        await pilot.press("alt+f")
+        await wait_for(pilot, lambda: app.screen.query("MenuBox"), what="the File menu")
+        await pilot.press("a")  # Save ~a~s...
+        await wait_for(pilot, lambda: dialog_ready(app) and isinstance(app.screen.dialog, FileDialog), what="Save as")
+        dialog = app.screen.dialog
+        await wait_for(pilot, lambda: dialog.input.data == "library_book.py" and dialog.input._sel_start == 0
+                       and dialog.input._sel_end == len("library_book.py"), what="the proposed name, selected")
+        await pilot.press(*"copy.py")
+        await wait_for(pilot, lambda: dialog.input.data == "copy.py", what="the name typed over the proposed one")
+        await pilot.press("escape")
