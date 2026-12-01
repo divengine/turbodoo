@@ -3,7 +3,8 @@
 # changes: Turbodoo's Explorer, editors and Outline; the open folder can not be deleted; a delete warns about
 # windows with unsaved changes first; no Div includes, data files or breakpoints to follow.
 """File operations of the Explorer: new file / folder, rename, delete, move and copy (cut and paste,
-Move to..., drag and drop); on an Odoo module, Add model and Add fields (turbodoo.tui.rad).
+Move to..., drag and drop); on an Odoo module, Add model and Add fields (turbodoo.tui.rad),
+Add controller and Add OWL component (turbodoo.tui.rad_web).
 
 ``ExplorerMixin`` is part of the app (it needs the editor windows and the dialogs); ``LocalMenu`` is the
 Borland-style local menu (Alt+F10 / right click). Nothing is created, moved or deleted outside the open
@@ -27,6 +28,7 @@ from turbodoo.services.rad import module_of
 from turbodoo.tui.dialogs import InputDialog, confirm, information
 from turbodoo.tui.explorer import ExplorerTree
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL
+from turbodoo.tui.rad_web import CM_ADD_COMPONENT, CM_ADD_CONTROLLER
 from turbodoo.tui.shadow import install_shadows
 
 CM_TREE_OPEN = Command.USER + 40
@@ -53,10 +55,12 @@ LOCAL_ACTIONS = {
     CM_TREE_MOVE: "move",
     CM_ADD_MODEL: "add_model",
     CM_ADD_FIELDS: "add_fields",
+    CM_ADD_CONTROLLER: "add_controller",
+    CM_ADD_COMPONENT: "add_component",
 }
 
 def local_menu(has_selection: bool, can_paste: bool = False, in_module: bool = False, python: bool = False) -> Menu:
-    """``in_module``: the bar is in an Odoo module (Add model); ``python``: on a Python file of one (Add fields)."""
+    """``in_module``: the bar is in an Odoo module (Add model, controller, OWL component); ``python``: on a Python file of one (Add fields)."""
     return Menu(
         items=[
             MenuItem(_('~O~pen'), CM_TREE_OPEN, _('Enter'), disabled=not has_selection),
@@ -75,6 +79,8 @@ def local_menu(has_selection: bool, can_paste: bool = False, in_module: bool = F
             Separator(),
             MenuItem(_('Add mod~e~l to module...'), CM_ADD_MODEL, "", disabled=not in_module),
             MenuItem(_('Add f~i~elds...'), CM_ADD_FIELDS, "", disabled=not python),
+            MenuItem(_('Add con~t~roller...'), CM_ADD_CONTROLLER, "", disabled=not in_module),
+            MenuItem(_('Add O~W~L component...'), CM_ADD_COMPONENT, "", disabled=not in_module),
         ]
     )
 
@@ -168,6 +174,9 @@ class ExplorerMixin:
                 return
             action = LOCAL_ACTIONS[command]
         member = tree.member
+        if action in ("add_controller", "add_component"):
+            await getattr(self, action)(tree.selected_path)
+            return
         if action in ("add_model", "add_fields"):
             if action == "add_model":
                 await self.add_model(tree.selected_path)  # type: ignore[attr-defined]
