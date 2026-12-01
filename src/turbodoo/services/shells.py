@@ -25,7 +25,7 @@ reads; it never writes or commits.
 
 The program gets Turbodoo's environment without the credential variables the settings or the command name
 (``Target.hidden_variables``), no secret in its arguments (shell routes have none: provider ``system``),
-dies with Turbodoo (``turbodoo.services.children``) and is killed after the route's timeout. It never
+dies with Turbodoo (``turboframe.process``) and is killed after the route's timeout. It never
 blocks the interface: everything is ``asyncio``.
 """
 
@@ -35,14 +35,14 @@ import asyncio
 import json
 import os
 import shlex
-import signal
 from pathlib import Path
+
+from turboframe import process as children
 
 from turbodoo.core.capabilities import Evidence, EvidenceKind, ServerIdentity
 from turbodoo.core.instances import RouteKind
 from turbodoo.core.problems import ErrorCode
 from turbodoo.core.versions import parse_version
-from turbodoo.services import children
 from turbodoo.services.routes import Adapter, Page, Probe, Target, fail, now
 
 MARKER = "@@TURBODOO@@"
@@ -67,14 +67,6 @@ print({marker!r} + _turbodoo_json.dumps({{
     default=str))
 env.cr.rollback()
 """
-
-
-def _kill_group(process) -> None:
-    """Kill the program and everything it started (it leads a session of its own on POSIX)."""
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except (AttributeError, ProcessLookupError, PermissionError, OSError):
-        children.kill(process)
 
 
 def _last_line(text: str) -> str:
@@ -115,17 +107,17 @@ class ShellAdapter(Adapter):
             raise fail(target, ErrorCode.UNSUPPORTED, "a shell route needs the instance's database")
         argv = self.argv(target)
         try:
-            process = children.track(await asyncio.create_subprocess_exec(
-                *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            process = await children.start(  # a session of its own: whatever it starts goes with it
+                *argv, group=True, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE, env=self.environment(target), cwd=str(target.root) if target.root
-                else None, start_new_session=True, **children.options()))
+                else None)
         except OSError as error:
             raise fail(target, ErrorCode.NETWORK, f"{argv[0]} did not start ({error.strerror or error})",
                        ref=f"{self.program} not started") from None
         try:
             out, err = await asyncio.wait_for(process.communicate(script.encode()), target.timeout)
         except asyncio.TimeoutError:
-            _kill_group(process)  # its own session: whatever it started goes with it
+            children.kill_group(process)  # its own session: whatever it started goes with it
             await process.wait()
             raise fail(target, ErrorCode.NETWORK, f"{self.program} gave no answer within {target.timeout:g} seconds",
                        ref=f"{self.program} timeout") from None

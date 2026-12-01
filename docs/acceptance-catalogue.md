@@ -26,6 +26,7 @@ reported is in [acceptance-testing.md](acceptance-testing.md).
 | AT-001 | J | A folder with `hello.py` holding `x = 1`. | `turbodoo FOLDER/hello.py`; type `# note`, Enter; F2; Alt+X. Open it again. | The window names `hello.py`; after F2 the file starts with `# note`; Turbodoo exits. Opened again, the line shows with no unsaved mark. | **automated** |
 | RT-001 | T | As AT-001, in a 120x34 terminal, with the installed `turbodoo`. | The same as AT-001's first part. | As AT-001, plus: the screen is drawn, Turbodoo says `Saved hello.py`, the exit code is 0, no process is left. | **automated** |
 | RT-002 | T | basedpyright and debugpy; a folder with `loop.py`, which runs until stopped. | `turbodoo --python PY FOLDER/loop.py`; Ctrl+F9; Alt+X while it runs. | The program runs under debugpy and its output shows; Turbodoo exits with 0 within 15 s; no process is left: not the program, debugpy nor the language server. | **automated** |
+| RT-003 | T | Linux; basedpyright and debugpy; `loop.py`, which runs until stopped. | `turbodoo --python PY FOLDER/loop.py`; Ctrl+F9; SIGKILL turbodoo while the program, debugpy and the language server run. | Within 15 s no process of the test is left: the program, debugpy's adapter and launcher, basedpyright and its node end with it. | **automated** |
 | AT-002 | J | A folder with two files, one modified and not saved. | Alt+X; answer No; Alt+X; answer Yes. | Asked once per unsaved file; No keeps Turbodoo open; Yes writes the file. | proposed |
 
 ## Odoo development

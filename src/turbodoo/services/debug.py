@@ -33,9 +33,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from turboframe import process as children
+
 from turbodoo.core.dap import Framer, ProtocolError, command_line, encode
 from turbodoo.i18n import _
-from turbodoo.services import children
 from turbodoo.services.lsp import PythonSetup
 
 INSTALL = _("The debugger needs debugpy: install Turbodoo with its Python extra\n"
@@ -498,10 +499,9 @@ class DebugSession:
             # the terminal's foreground process group (for an editor's terminal panel), and Turbodoo, which
             # draws on that terminal, would be stopped (SIGTTIN) at its next key. Without a terminal the
             # program reads nothing from it either: it never prompts there.
-            self._proc = children.track(await asyncio.create_subprocess_exec(
-                *self.adapter, cwd=str(target.directory), env=env, stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                start_new_session=sys.platform != "win32", **children.options()))
+            self._proc = await children.start(
+                *self.adapter, group=True, cwd=str(target.directory), env=env, stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         except OSError as exc:
             self.state = "ended"
             raise DebugError(_("The debugger could not start: {error}").format(error=exc)) from exc

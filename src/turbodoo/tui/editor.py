@@ -415,7 +415,7 @@ class CodeEditor(TextArea, TVViewMixin):
         # other edits that come with the item (an import line): before the word only, from the last to the
         # first, inserts at one place in the server's order
         extra = [(i, e) for i, e in enumerate(item.extra) if e[1] <= result.start]
-        for _, (start, end, text) in sorted(extra, key=lambda pair: (-pair[1][0], -pair[0])):
+        for _order, (start, end, text) in sorted(extra, key=lambda pair: (-pair[1][0], -pair[0])):
             self.replace(text, doc.get_location_from_index(start), doc.get_location_from_index(end))
             cursor += len(text) - (end - start)
         self.move_cursor(doc.get_location_from_index(cursor))
