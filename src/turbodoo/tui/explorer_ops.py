@@ -22,12 +22,13 @@ from textual.screen import ModalScreen
 from textual_vision.constants import Command
 from textual_vision.menus import Menu, MenuBox, MenuItem, Separator
 
+from turboframe.ui.shadow import install_shadows
+
 from turbodoo.i18n import _, ngettext
 from turbodoo.services.rad import module_of
 from turbodoo.tui.dialogs import InputDialog, confirm, information
 from turbodoo.tui.explorer import ExplorerTree
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL
-from turbodoo.tui.shadow import install_shadows
 
 CM_TREE_OPEN = Command.USER + 40
 CM_TREE_NEW_FILE = Command.USER + 41
