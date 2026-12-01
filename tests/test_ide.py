@@ -218,6 +218,7 @@ async def test_find_selects_the_next_match(addon):
         await pilot.press("ctrl+f")
         # the dialog's screen is pushed before its line is mounted and focused: keys sent earlier are lost (#25)
         await wait_for(pilot, lambda: dialog_ready(app), what="Find")
+        await find_line_selected(pilot, app)
         await pilot.press(*"library.tag", "enter")
         await wait_for(pilot, lambda: window.editor.selected_text == "library.tag", what="the match")
         assert window.editor.cursor_location[0] == 9
@@ -240,3 +241,60 @@ async def test_a_double_click_in_the_outline_goes_to_the_symbol(addon):
                 continue
         assert window.editor.cursor_location[0] == 16
         assert window.editor.selected_text == "action_borrow"
+
+
+async def find_line_selected(pilot, app) -> None:
+    """Find's line selects its text once the dialog has refreshed: a key typed before would be selected and the
+    next one would replace it (a slow Windows runner saved "ibrary.tag")."""
+    await pilot.pause()  # the dialog's pending callbacks (its select_all among them) run
+    line = app.screen.dialog.query_input
+    await wait_for(pilot, lambda: line._sel_start == 0 and line._sel_end == len(line.data), what="Find's line selected")
+
+
+async def test_finds_history_is_kept_in_the_preferences_and_offered_again(addon):
+    """The input lines' histories are TurboFrame's (turboframe.ui.history), in Turbodoo's preferences file under
+    "history": what was found is there after Find, and a later Find offers it again (Down opens the list)."""
+    from turbodoo.services import preferences
+
+    app = TurbodooApp(addon / "library" / "models" / "library_book.py")
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        editor_of(app).editor.focus()
+        await pilot.press("ctrl+f")
+        await wait_for(pilot, lambda: dialog_ready(app), what="Find")
+        await find_line_selected(pilot, app)  # Find selects its line after its first refresh: type after that
+        await pilot.press(*"library.tag", "enter")
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="Find to close")
+    saved = preferences.load().get("history", {})
+    assert any("library.tag" in values for values in saved.values()), saved
+
+    again = TurbodooApp(addon / "library" / "models" / "library_book.py")
+    async with again.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: again.editors(), what="the editor")
+        editor_of(again).editor.focus()
+        await pilot.press("ctrl+f")
+        await wait_for(pilot, lambda: dialog_ready(again), what="Find")
+        await pilot.press("end", *["backspace"] * 30, "down")  # an empty line, then its history
+        await wait_for(pilot, lambda: "library.tag" in "\n".join(
+            strip.text for strip in again.screen._compositor.render_strips()), what="the history's list")
+
+
+async def test_typing_in_a_file_dialog_replaces_the_proposed_name(addon):
+    """File > Save as proposes the file's name, selected: typing replaces it (TurboFrame's file dialog does so
+    only when the application asks, FileDialog.SELECT_NAME, which turbodoo.tui.dialogs sets)."""
+    from turbodoo.tui.dialogs import FileDialog
+
+    app = TurbodooApp(addon / "library" / "models" / "library_book.py")
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        editor_of(app).editor.focus()
+        await pilot.press("alt+f")
+        await wait_for(pilot, lambda: app.screen.query("MenuBox"), what="the File menu")
+        await pilot.press("a")  # Save ~a~s...
+        await wait_for(pilot, lambda: dialog_ready(app) and isinstance(app.screen.dialog, FileDialog), what="Save as")
+        dialog = app.screen.dialog
+        await wait_for(pilot, lambda: dialog.input.data == "library_book.py" and dialog.input._sel_start == 0
+                       and dialog.input._sel_end == len("library_book.py"), what="the proposed name, selected")
+        await pilot.press(*"copy.py")
+        await wait_for(pilot, lambda: dialog.input.data == "copy.py", what="the name typed over the proposed one")
+        await pilot.press("escape")
