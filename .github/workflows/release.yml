@@ -75,8 +75,7 @@ jobs:
         include:
           - { os: ubuntu-22.04, target: linux-x86_64, arch: amd64 }
           - { os: ubuntu-22.04-arm, target: linux-arm64, arch: arm64 }
-          - { os: macos-latest, target: macos-arm64 }
-          - { os: macos-15-intel, target: macos-x86_64 }
+          # macOS is built only by hand (.github/workflows/macos.yml): Linux and Windows are the supported platforms
           - { os: windows-latest, target: windows-x86_64 }
     timeout-minutes: 30
     env:

@@ -5,7 +5,7 @@
 
     python packaging/manifests.py 0.1.0 assets/SHA256SUMS assets/ [--winget DIR]
 
-writes ``turbodoo.rb`` (Homebrew, macOS and Linux) and ``turbodoo.json`` (Scoop, Windows) in the folder given;
+writes ``turbodoo.rb`` (Homebrew: Linux, and macOS when the release has its archives) and ``turbodoo.json`` (Scoop, Windows) in the folder given;
 with ``--winget``, the three manifests winget-pkgs takes (version, installer, locale) in
 ``DIR/manifests/d/Divengine/Divide/<version>/``, the place they have in that repository.
 All of them download the standalone binaries the release publishes.
@@ -50,6 +50,8 @@ def homebrew(version: str, sums: dict[str, str]) -> str:
         name = archive(version, target)
         return f'{indent}url "{download(version, name)}"\n{indent}sha256 "{sums[name]}"\n'
 
+    # macOS archives only when the release has them (they are built by hand: Linux and Windows are supported)
+    macos = all(archive(version, t) in sums for t in ("macos-arm64", "macos-x86_64"))
     return (
         "class Turbodoo < Formula\n"
         f'  desc "{DESCRIPTION}"\n'
@@ -57,11 +59,11 @@ def homebrew(version: str, sums: dict[str, str]) -> str:
         f'  license "{LICENSE}"\n'
         f'  version "{version}"\n'
         "\n"
-        "  on_macos do\n"
-        "    on_arm do\n" + block("macos-arm64", "      ") + "    end\n"
-        "    on_intel do\n" + block("macos-x86_64", "      ") + "    end\n"
-        "  end\n"
-        "\n"
+        + ("  on_macos do\n"
+           "    on_arm do\n" + block("macos-arm64", "      ") + "    end\n"
+           "    on_intel do\n" + block("macos-x86_64", "      ") + "    end\n"
+           "  end\n"
+           "\n" if macos else "") +
         "  on_linux do\n"
         "    on_arm do\n" + block("linux-arm64", "      ") + "    end\n"
         "    on_intel do\n" + block("linux-x86_64", "      ") + "    end\n"
