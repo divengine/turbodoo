@@ -68,14 +68,15 @@ from textual_vision.status_line import StatusDef, StatusItem, StatusLine
 from textual_vision.window import Window
 from turboframe import i18n as turboframe_i18n
 from turboframe import process as children
+from turboframe.search import SearchError, SearchOptions, compile_pattern, expand, find, find_wrapping
+from turboframe.search import replace_all
 from turboframe.ui.compat import fix_alt_keys
 from turboframe.ui.desktop import DropMenuBar, HintStatusLine
+from turboframe.ui.shadow import ShadowScreen
 from turboframe.ui.windows import LocationsWindow
 
 from turbodoo.core.about import about_lines
 from turbodoo.core.pysymbols import Symbol
-from turbodoo.core.search import SearchError, compile_pattern, expand, find, find_wrapping, replace_all
-from turbodoo.core.search import SearchOptions
 from turbodoo.i18n import _
 from turbodoo.services import preferences
 from turbodoo.services.about import about
@@ -149,7 +150,6 @@ from turbodoo.tui.models import CM_MODELS, CM_MODELS_SOURCE, ModelsMixin, Models
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
-from turbodoo.tui.shadow import ShadowScreen
 from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
 from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
 from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
