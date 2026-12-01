@@ -5,8 +5,9 @@
 # ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
 # the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); Add model and Add
-# fields (turbodoo.tui.rad); Window > Odoo models (turbodoo.tui.models); the Instances menu
-# (turbodoo.tui.workspace, turbodoo.tui.connections, turbodoo.tui.instances); no Div, PHP, web or MCP features.
+# fields (turbodoo.tui.rad); Add controller and Add OWL component (turbodoo.tui.rad_web); Window > Odoo models
+# (turbodoo.tui.models); the Instances menu (turbodoo.tui.workspace, turbodoo.tui.connections,
+# turbodoo.tui.instances); no Div, PHP, web or MCP features.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -149,6 +150,7 @@ from turbodoo.tui.git import (
 from turbodoo.tui.models import CM_MODELS, ModelsMixin, ModelsWindow
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
+from turbodoo.tui.rad_web import CM_ADD_COMPONENT, CM_ADD_CONTROLLER, RadWebMixin
 from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
 from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
 from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
@@ -207,7 +209,7 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  RadMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, Application):
+                  RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, Application):
     TITLE = "Turbodoo"
     ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
     CSS = """
@@ -313,6 +315,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("New Odoo ~m~odule..."), CM_NEW_MODULE),
                     MenuItem(_("Add mo~d~el to module..."), CM_ADD_MODEL),
                     MenuItem(_("Add f~i~elds to model..."), CM_ADD_FIELDS),
+                    MenuItem(_("Add con~t~roller..."), CM_ADD_CONTROLLER),
+                    MenuItem(_("Add O~W~L component..."), CM_ADD_COMPONENT),
                     Separator(),
                     MenuItem(_("~S~ave"), Command.SAVE, "F2"),
                     MenuItem(_("Save ~a~s..."), Command.SAVE_AS),
@@ -1085,6 +1089,10 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.add_model(info if isinstance(info, Path) else None)
         elif command == CM_ADD_FIELDS:
             await self.add_fields(info if isinstance(info, Path) else None)
+        elif command == CM_ADD_CONTROLLER:
+            await self.add_controller(info if isinstance(info, Path) else None)
+        elif command == CM_ADD_COMPONENT:
+            await self.add_component(info if isinstance(info, Path) else None)
         elif command == CM_MODELS:
             self.show_models()
         elif command in WORKSPACE_COMMANDS:
