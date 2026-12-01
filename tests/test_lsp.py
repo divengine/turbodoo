@@ -16,7 +16,7 @@ import pytest
 from lsprotocol import types
 
 from helpers import wait_for
-from turbodoo.core.lsp import clean_hover, from_snippet, to_offset, to_position
+from turboframe.lsp import clean_hover, from_snippet, to_offset, to_position
 from turbodoo.services import lsp
 from turbodoo.services.lsp import PythonSetup, odoo_tree
 from turbodoo.tui.lsp import ProblemsWindow, ReferencesWindow, completion_result, signature_layout, split_paths
@@ -205,7 +205,7 @@ def test_python_type_errors_stay_visible_and_odoo_idioms_do_not(odoo: PythonSetu
 
 
 def lsp_text(hover) -> str:
-    from turbodoo.core.lsp import plain_markup
+    from turboframe.lsp import plain_markup
 
     return plain_markup(hover.contents) if hover else ""
 

@@ -39,9 +39,9 @@ from textual_vision.button import Button
 from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
+from turboframe.lsp import clean_hover, from_snippet, plain_markup, to_offset
 from turboframe.ui.windows import LocationsWindow, MessageItem
 
-from turbodoo.core.lsp import clean_hover, from_snippet, plain_markup, to_offset
 from turbodoo.i18n import _, ngettext
 from turbodoo.services import lsp
 from turbodoo.services.lsp import LspSession, PythonSetup, diagnostics_in

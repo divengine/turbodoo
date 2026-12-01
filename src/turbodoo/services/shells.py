@@ -94,7 +94,8 @@ class ShellAdapter(Adapter):
         return value
 
     def environment(self, target: Target) -> dict[str, str]:
-        return {k: v for k, v in os.environ.items() if k not in target.hidden_variables}
+        """Turbodoo's environment without the route's credential variables, with prompts and pagers off."""
+        return children.quiet_env({k: v for k, v in os.environ.items() if k not in target.hidden_variables})
 
     def failure(self, target: Target, code: int, stderr: str):
         """The exit code and the last line of stderr, as a problem of this route."""
