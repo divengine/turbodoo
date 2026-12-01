@@ -64,7 +64,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Linux and Windows are the supported platforms; macOS runs only by hand (.github/workflows/macos.yml)
+        os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4

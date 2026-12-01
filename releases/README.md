@@ -25,16 +25,18 @@ says so in its summary).
 | `turbodoo-<version>-1.x86_64.rpm`, `.aarch64.rpm` | Fedora, RHEL, openSUSE (`sudo dnf install ./turbodoo-*.rpm`) |
 | `turbodoo_<version>_x86_64.apk`, `_aarch64.apk` | Alpine (`apk add --allow-untrusted turbodoo_*.apk`) |
 | `turbodoo-<version>-1-x86_64.pkg.tar.zst`, `-aarch64.pkg.tar.zst` | Arch Linux (`sudo pacman -U turbodoo-*.pkg.tar.zst`) |
-| `turbodoo-<version>-macos-arm64.tar.gz`, `-macos-x86_64.tar.gz` | macOS: the standalone binary |
 | `turbodoo-<version>-windows-x86_64.zip` | Windows: `turbodoo.exe` |
 | `turbodoo-<version>-windows-x86_64.msi` | Windows installer: Program Files, on the PATH |
-| `turbodoo.rb` | the Homebrew formula (`brew install divengine/tap/turbodoo`) |
+| `turbodoo.rb` | the Homebrew formula, for Linux (`brew install divengine/tap/turbodoo`) |
 | `turbodoo.json` | the Scoop manifest (`scoop install https://github.com/divengine/turbodoo/releases/latest/download/turbodoo.json`) |
 | `turbodoo-<version>-py3-none-any.whl`, `turbodoo-<version>.tar.gz` | the Python package (`pip install`, `uv tool install`), with or without the `[python]` extra |
 | `SHA256SUMS` | the checksums of all of them |
 
-The binaries are not signed: macOS asks to allow turbodoo the first time it runs from a downloaded archive
-(Homebrew does not), and Windows SmartScreen asks before the first run of the `.exe` or the `.msi`.
+The binaries are not signed: Windows SmartScreen asks before the first run of the `.exe` or the `.msi`.
+
+**Platforms.** Linux and Windows are the supported platforms: CI, the checks a pull request needs and the
+releases cover only them. macOS is not built nor tested by itself; `.github/workflows/macos.yml` runs its tests
+and builds its binaries by hand. Releases up to 0.1.0 kept their macOS archives.
 
 The Homebrew formula also goes to the tap, [divengine/homebrew-tap](https://github.com/divengine/homebrew-tap),
 when the repository has the `HOMEBREW_TAP_DEPLOY_KEY` secret: the private half of an SSH key that the tap
