@@ -39,7 +39,7 @@ from turbodoo.i18n import _
 from turbodoo.services import rad
 from turbodoo.services.files import FileProblem, read_source
 from turbodoo.tui.dialogs import CM_BROWSE, Dialog, DialogScreen, FileDialog, browse_into, information, shown_path
-from turbodoo.tui.diffview import DiffView
+from turbodoo.tui.git import DiffView  # TurboFrame's, set up with Turbodoo's preferences and colours
 
 CM_ADD_MODEL = Command.USER + 333
 CM_ADD_FIELDS = Command.USER + 334
