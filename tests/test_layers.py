@@ -48,6 +48,10 @@ def test_services_import_no_interface_and_no_ui_library():
             top = module.split(".")[0]
             assert top not in UI_LIBRARIES, f"{path.name} imports {module}"
             assert not module.startswith(("turbodoo.cli", "turbodoo.tui")), f"{path.name} imports {module}"
+            # TurboFrame is a service dependency for its processes only: its desktop (turboframe.ui) is a UI
+            assert not module.startswith("turboframe.ui"), f"{path.name} imports {module}"
+        text = path.read_text(encoding="utf-8")
+        assert "from turboframe import ui" not in text and "import turboframe.ui" not in text, path.name
 
 
 def test_the_cli_imports_the_tui_only_inside_a_function():

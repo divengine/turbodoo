@@ -24,13 +24,13 @@ from textual.widgets import Tree
 from textual.widgets.tree import TreeNode
 from textual_vision.constants import OptionFlag
 from textual_vision.group import TVViewMixin
+from turboframe.ui.windows import _TVWindow
 
 from turbodoo.core.pysymbols import Symbol, innermost
 from turbodoo.core.websymbols import outline_for
 from turbodoo.i18n import _
 from turbodoo.tui.editor import EditorWindow
 from turbodoo.tui.explorer import symbol_text
-from turbodoo.tui.windows import _TVWindow
 
 REDO_AFTER = 0.4  # seconds without typing before the outline is redone
 

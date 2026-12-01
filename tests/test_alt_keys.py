@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Adapted from divengine/divide, tests/test_alt_keys.py, 6e85a4ea1a4550a65630b1360732d496308c192d;
-# changes: the fix is applied explicitly (turbodoo.tui.compat.fix_alt_keys) instead of on import;
+# changes: the fix is applied explicitly (turboframe.ui.compat.fix_alt_keys) instead of on import;
 # tests for idempotence and for plain letters added.
 """Alt+letter reaches the menus as ``alt+<letter>`` with no character, Alt+F and Alt+B too.
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from textual._xterm_parser import XTermParser
 
-from turbodoo.tui.compat import fix_alt_keys
+from turboframe.ui.compat import fix_alt_keys
 
 fix_alt_keys()
 

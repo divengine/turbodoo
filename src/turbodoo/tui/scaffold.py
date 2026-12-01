@@ -28,13 +28,13 @@ from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
 from textual_vision.list_box import ListBox
+from turboframe.ui.windows import WheelList
 
 from turbodoo.core import odoo_scaffold as gen
 from turbodoo.i18n import _
 from turbodoo.services import scaffold
 from turbodoo.tui.dialogs import CM_BROWSE, Dialog, browse_into, information, shown_path
 from turbodoo.tui.editor import CodeEditor, language_for
-from turbodoo.tui.windows import WheelList
 
 CM_NEW_MODULE = Command.USER + 330
 CM_GENERATE = Command.USER + 331

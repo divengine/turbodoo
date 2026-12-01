@@ -40,12 +40,12 @@ from textual.widgets.text_area import TextAreaTheme
 from textual_vision.constants import Command, OptionFlag
 from textual_vision.events import CommandMessage
 from textual_vision.group import TVViewMixin
+from turboframe.ui.windows import IndicatorFrame, _TVWindow
 
 from turbodoo.i18n import _
 from turbodoo.services.files import SourceFile, Stamp
 from turbodoo.tui import grammars, themes
 from turbodoo.tui.completion import CARET, CompletionPopup, CompletionResult, InfoPopup
-from turbodoo.tui.windows import IndicatorFrame, _TVWindow
 
 LANGUAGES = {".py": "python", ".xml": "xml", ".js": "javascript", ".css": "css", ".scss": "scss", ".json": "json",
              ".md": "markdown", ".yml": "yaml", ".yaml": "yaml", ".toml": "toml", ".sql": "sql", ".sh": "bash",

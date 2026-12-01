@@ -36,6 +36,7 @@ from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
 from textual_vision.list_box import ListBox
+from turboframe.ui.windows import WheelList
 
 from turbodoo.core.instances import (
     DEFAULT_PROVIDER,
@@ -53,7 +54,6 @@ from turbodoo.services import settings as store
 from turbodoo.services.credentials import Secrets
 from turbodoo.services.instances import ADAPTER_NOTES, Inspector, info_lines
 from turbodoo.tui.dialogs import Dialog, MessageBox, confirm, information, shown_path
-from turbodoo.tui.windows import WheelList
 
 CM_CONNECTIONS = Command.USER + 410
 (CM_CONN_ADD, CM_CONN_EDIT, CM_CONN_REMOVE, CM_CONN_TEST, CM_CONN_TRUST, CM_ROUTE_ADD, CM_ROUTE_EDIT,

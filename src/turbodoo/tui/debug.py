@@ -35,14 +35,14 @@ from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
 from textual_vision.list_box import ListBox
+from turboframe.ui.filter import Filtered, FilteredList
+from turboframe.ui.windows import LocationsWindow, MessageItem, WheelList, _TVWindow
 
 from turbodoo.core.dap import split_arguments, traceback_place
 from turbodoo.i18n import _
 from turbodoo.services import debug as dbg
 from turbodoo.services.debug import DebugError, DebugSession, Frame, Target, Variable
 from turbodoo.tui.dialogs import MessageBox, _Dialog, information, shown_path
-from turbodoo.tui.filter import Filtered, FilteredList
-from turbodoo.tui.windows import LocationsWindow, MessageItem, WheelList, _TVWindow
 
 (CM_RUN, CM_STEP_INTO, CM_STEP_OVER, CM_STEP_OUT, CM_RESET, CM_RESTART, CM_PAUSE, CM_BREAKPOINT,
  CM_CLEAR_BREAKPOINTS, CM_PROGRAM, CM_ODOO, CM_CALL_STACK, CM_VARIABLES, CM_OUTPUT) = (

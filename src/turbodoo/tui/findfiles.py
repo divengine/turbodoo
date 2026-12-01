@@ -40,13 +40,13 @@ from textual_vision.cluster import CheckBoxes
 from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
+from turboframe.ui.windows import LocationsWindow, MessageItem
 
 from turbodoo.core.search import SearchError, SearchOptions, compile_pattern
 from turbodoo.i18n import _, ngettext
 from turbodoo.tui.dialogs import _Dialog, information
 from turbodoo.tui.explorer import HIDDEN_NAMES
 from turbodoo.tui.history import HistoryInput
-from turbodoo.tui.windows import LocationsWindow, MessageItem
 
 MAX_FILES = 20000  # what a folder lists at most
 MAX_SECONDS = 20.0  # a search stops then, with what it found

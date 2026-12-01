@@ -37,6 +37,8 @@ from textual.widgets._tree import TOGGLE_STYLE
 from textual_vision.constants import Command, OptionFlag, WindowFlag
 from textual_vision.events import CommandMessage
 from textual_vision.group import TVViewMixin
+from turboframe.ui.filter import Filtered, FilteredTree
+from turboframe.ui.windows import _TVWindow
 
 from turbodoo.core.addons import MANIFEST, Addon, parse_manifest
 from turbodoo.core.pysymbols import ICONS, Symbol
@@ -47,8 +49,6 @@ from turbodoo.services.addons import read_addon, read_manifest
 from turbodoo.services.files import FileProblem, read_source
 from turbodoo.tui import icons as icons_mod
 from turbodoo.tui import themes
-from turbodoo.tui.filter import Filtered, FilteredTree
-from turbodoo.tui.windows import _TVWindow
 
 HIDDEN_NAMES = {".git", ".hg", ".svn", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache",
                 ".mypy_cache", ".ruff_cache", ".idea", ".tox", ".eggs"}

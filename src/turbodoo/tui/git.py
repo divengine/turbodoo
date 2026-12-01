@@ -47,6 +47,8 @@ from textual_vision.cluster import CheckBoxes
 from textual_vision.constants import Command, OptionFlag
 from textual_vision.group import TVViewMixin
 from textual_vision.label import Label
+from turboframe.ui.filter import Filtered, FilteredTree
+from turboframe.ui.windows import HRule, IndicatorFrame, VRule, _TVWindow
 
 from turbodoo.i18n import _, ngettext
 from turbodoo.services import git
@@ -54,8 +56,6 @@ from turbodoo.tui import themes
 from turbodoo.tui.dialogs import _Dialog, information
 from turbodoo.tui.diffview import DiffView
 from turbodoo.tui.editor import CodeEditor
-from turbodoo.tui.filter import Filtered, FilteredTree
-from turbodoo.tui.windows import HRule, IndicatorFrame, VRule, _TVWindow
 
 LOG_LINES = 2000
 REFRESH = 5.0  # seconds between two looks at the repository (the Explorer's border and marks)

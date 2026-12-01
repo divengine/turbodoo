@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from turboframe.ui.windows import LocationsWindow, MessageItem
 
 from turbodoo.core import webrefs
 from turbodoo.i18n import _, ngettext
 from turbodoo.services import webrefs as refs
 from turbodoo.tui.dialogs import shown_path
-from turbodoo.tui.windows import LocationsWindow, MessageItem
 
 NAVIGABLE = (".xml", ".html", ".js", ".mjs")  # F12 here never goes to the language server
 
