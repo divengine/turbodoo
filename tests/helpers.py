@@ -29,3 +29,8 @@ def dialog_ready(app) -> bool:
     dialog = getattr(screen, "dialog", None)
     focused = screen.focused if isinstance(screen, DialogScreen) else None
     return dialog is not None and dialog.is_mounted and focused is not None and focused.is_mounted
+
+
+def screen_text(app) -> str:
+    """The screen as text: the lines Textual draws."""
+    return "\n".join(strip.text for strip in app.screen._compositor.render_strips())
