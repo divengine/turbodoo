@@ -234,8 +234,9 @@ async def test_f12_alt_left_references_and_problems_in_the_editor(odoo: PythonSe
         await wait_for(pilot, lambda: any(isinstance(w, ReferencesWindow) and len(w.items) == 4 for w in app.windows()),
                        timeout=30, what="the references")
 
-        # the References list takes the focus a moment after it shows: the keys must go to the editor
-        await pilot.pause(0.2)
+        # the References list takes the focus a moment after it shows: the keys must go to the editor after that
+        references = next(w for w in app.windows() if isinstance(w, ReferencesWindow))
+        await wait_for(pilot, lambda: references.list.has_focus, what="the References list's focus")
         app.raise_window(window)
         window.editor.focus()
         await wait_for(pilot, lambda: window.editor.has_focus, what="the editor's focus")

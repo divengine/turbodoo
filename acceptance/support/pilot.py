@@ -16,10 +16,9 @@ import time
 from collections.abc import Callable
 
 import pytest
+from turboframe.testing.terminal import screen  # the screen as text: the lines Textual draws
 
-
-def screen(app) -> str:
-    return "\n".join(strip.text for strip in app.screen._compositor.render_strips())
+__all__ = ["screen", "until", "until_on_screen"]
 
 
 async def until(pilot, condition: Callable[[], object], what: str, timeout: float = 20.0):

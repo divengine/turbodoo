@@ -5,12 +5,19 @@ from __future__ import annotations
 
 import pytest
 
+pytest_plugins = ["turboframe.testing"]  # isolated_config
+
+
+def pytest_addoption(parser):
+    # pyproject.toml's turboframe_acceptance_prefix is for acceptance/ (TurboFrame's plugin): known here too
+    parser.addini("turboframe_acceptance_prefix", "the acceptance tests' variables' prefix (acceptance/)",
+                  default="TURBODOO")
+
 
 @pytest.fixture(autouse=True)
-def own_settings(tmp_path_factory, monkeypatch):
-    """Turbodoo has no settings yet; this keeps every later setting out of the user's folders from the start."""
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("cache")))
+def own_settings(isolated_config, monkeypatch):
+    """The user's settings and caches are never read or written: TurboFrame's isolated_config (XDG on Linux
+    and macOS, APPDATA and LOCALAPPDATA on Windows); the interface in English."""
     monkeypatch.setenv("LANGUAGE", "en")
 
 
