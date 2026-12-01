@@ -25,7 +25,7 @@ async def test_exit_stops_the_program_debugpy_and_the_language_server(language_s
     await terminal.get_by_text("Alt+X Exit").expect()
     await terminal.get_by_text("while True").expect()
     await terminal.press("Ctrl+F9")
-    await terminal.get_by_text("tick 3").expect()  # the program runs and its output shows
+    await terminal.get_by_text("tick 3").expect(timeout=30_000)  # the program runs (debugpy starts first)
     names = " ".join(" ".join(p.cmdline()) for p in processes.marked(box.run_id))
     assert "debugpy" in names and "loop.py" in names, names
     await checkpoint.terminal(terminal, "running", "loop.py runs under the debugger; its output shows")

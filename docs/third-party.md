@@ -32,8 +32,7 @@ so none is stated here.
 | `src/turbodoo/tui/explorer.py` | `src/divide/ui/windows.py` (`ProjectTree` with its git marks, `ProjectWindow`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Python files unfold into Odoo models, fields and methods (`turbodoo.core.pysymbols`). No folder watching. |
 | `src/turbodoo/tui/explorer_ops.py` | `src/divide/ui/explorer.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's Explorer, editors and Outline. The open folder cannot be deleted. A delete warns about windows with unsaved changes first. |
 | `src/turbodoo/tui/outline.py` | `src/divide/ui/outline.py` (`OutlineTree`, `OutlineWindow`, the debounced redo) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Python symbols from `turbodoo.core.pysymbols`. No filter. The bar follows the cursor. A syntax error keeps the last good outline. |
-| `src/turbodoo/services/git.py` | `src/divide/run/git.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's names. Left out: discard, switch, branch listing, creation and deletion, fetch, pull, push, merge and abort, stashes, amend. This slice changes nothing but the index and new commits. |
-| `src/turbodoo/services/children.py` | `src/divide/run/children.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's names in the texts. |
+| `src/turbodoo/services/git.py` | `src/divide/run/git.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's names. Left out: discard, switch, branch listing, creation and deletion, fetch, pull, push, merge and abort, stashes, amend. This slice changes nothing but the index and new commits. `run` and `Result` now come from TurboFrame's `turboframe.process`. |
 | `src/turbodoo/tui/git.py` | `src/divide/ui/git.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's windows, Explorer, editors, dialogs and layout. Left out: Blame, Branches, pull, push, fetch, discard, amend, merge, stash and new branches. The commit dialog has no amend option. |
 | `src/turbodoo/tui/diffview.py` | `src/divide/ui/diffview.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's git service, themes and preferences. Syntax colours from Turbodoo's editor. |
 | `src/turbodoo/core/lsp.py` | `src/divide/lsp/__init__.py` (`line_starts`, `to_position`, `to_offset`, `_bisect`, `from_snippet`, `plain_markup`), `src/divide/ui/lsp.py` (`clean_hover`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | No server table here. `clean_hover` keeps Python's code and drops Markdown's rules and escapes. |
@@ -71,6 +70,10 @@ so none is stated here.
 
 ## Dependencies (not copied)
 
+- [TurboFrame](https://github.com/divengine/turboframe), pinned to commit
+  `3387f0cbb2e09358738744f681cb3c394c56efcf`: GPL-3.0-or-later. `turboframe.process` starts,
+  tracks, runs and stops the processes Turbodoo starts (git, the language server, the debugger, the
+  shell routes); it holds what `services/children.py` and git's runner held here.
 - [Textual](https://github.com/Textualize/textual): MIT.
 - [textual-vision](https://github.com/karellen/textual-vision) 0.0.1:
   Apache-2.0, pinned exactly.

@@ -66,6 +66,7 @@ from textual_vision.frame import Frame
 from textual_vision.menus import Menu, MenuBar, MenuItem, Separator, SubMenu
 from textual_vision.status_line import StatusDef, StatusItem, StatusLine
 from textual_vision.window import Window
+from turboframe import process as children
 
 from turbodoo.core.about import about_lines
 from turbodoo.core.pysymbols import Symbol
@@ -409,12 +410,20 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         ])]
 
     def on_mount(self) -> None:
+        children.opening()  # processes may start (again: another app may have closed on this loop)
         if self.start_path is None:
             self.load_workspace()  # the global settings (and --workspace's)
             self.show_welcome()
         else:
             self.run_command(CM_OPEN_FOLDER, self.start_path)
         self.call_after_refresh(self.update_status)
+
+    async def on_unmount(self) -> None:
+        """Nothing new starts while Turbodoo closes, what is being started finishes starting (the loop cannot
+        close while asyncio starts a process: CPython gh-103847), and nothing it started outlives it."""
+        children.closing()
+        await children.settle()
+        children.kill_all()
 
     def on_resize(self) -> None:
         self.call_after_refresh(self.layout_windows)
