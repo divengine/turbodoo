@@ -493,7 +493,7 @@ class DebugSession:
         self.state = "starting"
         loop = asyncio.get_running_loop()
         self._initialized = loop.create_future()
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "GIT_TERMINAL_PROMPT": "0"}
+        env = {**children.quiet_env(), "PYTHONUNBUFFERED": "1"}  # no prompt (git, its credential manager), no pager
         try:
             # A session of its own, without the terminal: debugpy's launcher would otherwise make the program
             # the terminal's foreground process group (for an editor's terminal panel), and Turbodoo, which

@@ -168,6 +168,7 @@ async def test_odoo_shell_probes_and_lists_modules_read_only(tmp_path: Path, fak
     call = calls()[0]
     assert call["argv"][1:] == ["shell", "-d", "acme_dev", "-c", str(tmp_path / "odoo.conf"), "--log-level=warn"]
     assert not call["tty"] and "ACME_API_KEY" not in call["env"]  # no terminal, no credential variable
+    assert {"GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "GIT_PAGER", "PAGER"} <= set(call["env"])  # quiet_env
     modules = (await found.modules("dev", route="local", limit=2)).value
     assert [m["name"] for m in modules.page.items] == ["base", "mail"] and modules.page.total == 3
     assert modules.user_id == 1 and modules.page.next_offset == 2

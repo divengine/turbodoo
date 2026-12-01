@@ -38,9 +38,9 @@ from lsprotocol import types
 from pygls.lsp.client import BaseLanguageClient
 from pygls.uris import from_fs_path, to_fs_path
 from turboframe import process as children
+from turboframe.lsp import line_starts, to_offset, to_position
 
 from turbodoo import __version__
-from turbodoo.core.lsp import line_starts, to_offset, to_position
 
 logging.getLogger("pygls").setLevel(logging.CRITICAL)  # the servers' quirks are not Turbodoo's errors
 
