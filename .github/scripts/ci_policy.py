@@ -101,7 +101,7 @@ def same_tree(a: str, b: str, cwd: str | None = None) -> bool:
 
 # ---------------------------------------------------------------------- gate
 # The jobs that test the code: each runs on every change but a documentation-only pull request.
-# tests: the unit and integration matrix (Linux, macOS, Windows); acceptance: the user journeys
+# tests: the unit and integration matrix (Linux and Windows); acceptance: the user journeys
 # (acceptance/journeys) and terminal: turbodoo in a real terminal (acceptance/terminal), both on Linux.
 TESTED_JOBS = ("tests", "acceptance", "terminal")
 
