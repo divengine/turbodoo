@@ -179,3 +179,34 @@ def test_the_explorer_marks_an_addons_files():
     assert icons.mark_for(Path("es.po"), palette)[0] == '"'
     assert icons.mark_for(Path("loan.py"), palette)[0] == "@"  # TurboFrame's own
     assert icons.mark_for(Path("unknown.bin"), palette) == ("-", palette.hex("lightgray"))
+
+
+async def test_the_desktop_numbers_windows_cycles_them_and_shows_busy(addon):
+    """TurboFrame's DesktopApp with Turbodoo's windows: Alt+number brings a window up (with Turbodoo's frames),
+    F6 and Shift+F6 cycle them, and busy() shows its label in the status line while its block runs."""
+    app = TurbodooApp(addon / "library" / "models" / "loan.py")
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors() and app.explorer() is not None and app.outline() is not None,
+                       what="the desktop")
+        numbered = {w.number: w for w in app.windows() if w.number}
+        assert len(numbered) >= 2 and app.free_number() not in numbered
+        for number, window in sorted(numbered.items()):
+            await pilot.press(f"alt+{number}")
+            await wait_for(pilot, lambda: app.active_window() is window and window.frame.active,
+                           what=f"window {number} on top, with the active frame")
+            assert all(not w.frame.active for w in app.windows() if w is not window and w.frame is not None)
+        desktop = app.desktop
+        bottom = desktop._z_order[0]
+        await pilot.press("f6")
+        await wait_for(pilot, lambda: app.active_window() is bottom, what="F6: the bottom window up")
+        top = desktop._z_order[-1]
+        await pilot.press("shift+f6")
+        await wait_for(pilot, lambda: app.active_window() is not top and desktop._z_order[0] is top,
+                       what="Shift+F6: the top window down")
+        from helpers import screen_text
+
+        with app.busy("Indexing"):
+            assert app.status_line.busy_label == "Indexing"
+            await wait_for(pilot, lambda: "Indexing" in screen_text(app).splitlines()[-1], what="the busy label")
+        assert app.status_line.busy_label is None
+        await wait_for(pilot, lambda: "Indexing" not in screen_text(app).splitlines()[-1], what="the label gone")

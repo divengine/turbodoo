@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Adapted from divengine/divide, src/divide/app.py (parts: the theme and colour depth at start-up, watch_theme,
-# the desktop and menu CSS, get_default_screen, compose with DropMenuBar and HintStatusLine, busy, _cycle,
-# _free_number, action_window, _initial_query, search_dialog, search, _replace, _select_in),
-# ecad7e0b70df57a09eba89454430cb8191ffa5a5;
+# Adapted from divengine/divide, src/divide/app.py (parts: _initial_query, search_dialog, search, _replace,
+# _select_in), ecad7e0b70df57a09eba89454430cb8191ffa5a5; the desktop's base (themes at start-up, CSS, bars,
+# windows' numbers, busy, dialogs, processes) is TurboFrame's turboframe.ui.app.DesktopApp;
 # changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
 # the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); Add model and Add
 # fields (turbodoo.tui.rad); Window > Odoo models (turbodoo.tui.models); the Instances menu
@@ -47,10 +46,8 @@ through ``run_command``. While a dialog is open it owns the keyboard.
 from __future__ import annotations
 
 import re
-from contextlib import contextmanager
 from pathlib import Path
 
-from textual import constants as textual_constants
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -59,20 +56,18 @@ from textual.widgets.text_area import Selection
 from textual.events import DescendantFocus
 from textual.geometry import Region
 from textual.widgets import DirectoryTree, Static
-from textual_vision.app import Application
 from textual_vision.constants import Command, WindowFlag
 from textual_vision.events import CommandMessage
 from textual_vision.frame import Frame
-from textual_vision.menus import Menu, MenuBar, MenuItem, Separator, SubMenu
-from textual_vision.status_line import StatusDef, StatusItem, StatusLine
+from textual_vision.menus import Menu, MenuItem, Separator, SubMenu
+from textual_vision.status_line import StatusDef, StatusItem
 from textual_vision.window import Window
 from turboframe import i18n as turboframe_i18n
 from turboframe import process as children
 from turboframe.search import SearchError, SearchOptions, compile_pattern, expand, find, find_wrapping
 from turboframe.search import replace_all
-from turboframe.ui.compat import fix_alt_keys
+from turboframe.ui.app import DesktopApp
 from turboframe.ui.desktop import DropMenuBar, HintStatusLine
-from turboframe.ui.shadow import ShadowScreen
 from turboframe.ui.windows import LocationsWindow
 
 from turbodoo.core.about import about_lines
@@ -82,11 +77,10 @@ from turbodoo.services import preferences
 from turbodoo.services.about import about
 from turbodoo.services.files import ChangedOnDisk, FileProblem, read_source, write_source
 from turbodoo.tui import icons as icons_mod
-from turbodoo.tui import themes
+from turbodoo.tui import themes  # noqa: F401 (Turbodoo's token kinds and $turbodoo- roles, registered on import)
 from turbodoo.tui.colors import ColorsMixin
 from turbodoo.tui.dialogs import (
     CM_CHANGE_ALL,
-    DialogScreen,
     FileDialog,
     GotoLineDialog,
     MessageBox,
@@ -207,19 +201,10 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  RadMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, Application):
+                  RadMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, DesktopApp):
     TITLE = "Turbodoo"
-    ENABLE_COMMAND_PALETTE = False  # Textual's own palette (Ctrl+P) is not Turbo Vision's
-    CSS = """
-    MenuBox .menubox--hotkey { color: $menu-hotkey; }
-    /* the item under the bar: the menus' own text, but on a monochrome theme dark on the bright bar */
-    MenuBar .menubar--item-active, MenuBox .menubox--item-active { color: $turbodoo-menu-active; }
-    MenuBar .menubar--hotkey, MenuBox .menubox--hotkey, Button .button--hotkey, Button .button--hotkey-focused {
-        text-style: $turbodoo-hotkey-style;  /* none, but underlined on a monochrome theme */
-    }
-    /* Turbo Vision's desktop: the pattern on its colour */
-    Background { background: $turbodoo-desktop; color: $turbodoo-desktop-pattern; }
-    """
+    # DesktopApp (TurboFrame) gives the desktop's CSS, Alt+1..9, the themes' start-up from the preferences
+    # (colors_store: turbodoo.tui.colors.ColorsMixin), the bars, busy, run_dialog and the processes' lifecycle
 
     BINDINGS = [
         # Plain bindings where a focused view has its own use of the key (F2 renames in the Explorer,
@@ -251,24 +236,13 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         Binding("ctrl+f2", "command('RESET')", "Program reset", show=False, priority=True),
         Binding("ctrl+f8", "command('BREAKPOINT')", "Toggle breakpoint", show=False, priority=True),
         Binding("ctrl+f3", "command('CALL_STACK')", "Call stack", show=False, priority=True),
-    ] + [Binding(f"alt+{n}", f"window({n})", show=False) for n in range(1, 10)]
+    ]  # Alt+1..9: DesktopApp's
 
     def __init__(self, path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
                  python: PythonSetup | None = None, workspace: Path | None = None) -> None:
-        fix_alt_keys()  # the TUI's own terminal compatibility (turboframe.ui.compat)
         turboframe_i18n.use("en")  # TurboFrame's texts in Turbodoo's language (English), not the system's
+        super().__init__(palette=palette, colors=colors)  # DesktopApp: the palette and depth, or the preferences'
         saved = preferences.load()
-        palette = palette or saved.get("palette")
-        palette = palette if palette in themes.THEMES else themes.DEFAULT
-        depth = colors or saved.get("colors", "auto")
-        # Rich (and so Textual) sends the colours as deep as the terminal says it can, or as asked
-        textual_constants.COLOR_SYSTEM = themes.DEPTHS.get(depth, "auto")
-        themes.use(palette)
-        super().__init__(theme=themes.DEFAULT)  # textual-vision knows only its own themes
-        themes.set_ansi16(self.console.color_system in ("standard", "windows"))
-        for p in themes.THEMES.values():
-            self.register_theme(p.textual_theme())  # textual-vision's, with Turbodoo's roles
-        self.theme = palette
         self.icons = saved.get("icons") if saved.get("icons") in icons_mod.MODES else icons_mod.PLAIN
         self.start_path = path
         self.folder: Path | None = None
@@ -284,26 +258,6 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self._connections_init()
 
     # ------------------------------------------------------------ the shell
-    def watch_theme(self, name: str) -> None:
-        """Options > Colors: the CSS follows by itself; what the code paints is painted again."""
-        themes.use(name)
-        for screen in self.screen_stack:
-            for widget in screen.walk_children():
-                widget.refresh()
-
-    def get_default_screen(self) -> ShadowScreen:
-        return ShadowScreen(id="_default")
-
-    def compose(self):
-        for widget in super().compose():
-            if isinstance(widget, StatusLine) and not isinstance(widget, HintStatusLine):
-                widget = HintStatusLine(defs=self.init_status_line())
-                self._status_line = widget
-            elif isinstance(widget, MenuBar) and not isinstance(widget, DropMenuBar):
-                widget = DropMenuBar(menu=widget.menu)
-                self._menu_bar = widget
-            yield widget
-
     def init_menu_bar(self) -> Menu:
         return Menu(items=[
             SubMenu(_("~F~ile"),
@@ -412,7 +366,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         ])]
 
     def on_mount(self) -> None:
-        children.opening()  # processes may start (again: another app may have closed on this loop)
+        # processes may start (again: another app may have closed on this loop) before the folder opens; then
+        # DesktopApp's on_mount, and its on_unmount when Turbodoo closes: nothing it started outlives it
+        children.opening()
         if self.start_path is None:
             self.load_workspace()  # the global settings (and --workspace's)
             self.show_welcome()
@@ -420,26 +376,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             self.run_command(CM_OPEN_FOLDER, self.start_path)
         self.call_after_refresh(self.update_status)
 
-    async def on_unmount(self) -> None:
-        """Nothing new starts while Turbodoo closes, what is being started finishes starting (the loop cannot
-        close while asyncio starts a process: CPython gh-103847), and nothing it started outlives it."""
-        children.closing()
-        await children.settle()
-        children.kill_all()
-
     def on_resize(self) -> None:
         self.call_after_refresh(self.layout_windows)
-
-    @contextmanager
-    def busy(self, label: str):
-        """A spinner and ``label`` in the status line while the block runs."""
-        status = self.status_line
-        token = status.start_busy(label) if isinstance(status, HintStatusLine) else None
-        try:
-            yield
-        finally:
-            if token is not None and isinstance(status, HintStatusLine):
-                status.stop_busy(token)
 
     def update_status(self) -> None:
         status = self.status_line
@@ -471,6 +409,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
 
     # ------------------------------------------------------------ windows
     def windows(self) -> list[Window]:
+        """The desktop's windows, in the order they were mounted (DesktopApp's are bottom to top)."""
         return list(self.desktop.query(Window)) if self.desktop is not None else []
 
     def editors(self) -> list[EditorWindow]:
@@ -507,10 +446,6 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         window = self.editor_for(path)
         return window.editor.text if window is not None else None
 
-    def free_number(self) -> int:
-        used = {w.number for w in self.windows()}
-        return next((n for n in range(1, 10) if n not in used), 0)
-
     def raise_window(self, window: Window) -> None:
         self.desktop.current = window
         self.call_after_refresh(self._sync_frames)
@@ -527,25 +462,6 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             self._stop_outline_timer()
             outline.load(current)
         self.update_status()
-
-    def action_window(self, number: int) -> None:
-        for window in self.windows():
-            if window.number == number:
-                self.raise_window(window)
-                return
-
-    def _cycle(self, *, forward: bool) -> None:
-        """F6 brings the bottom window up; Shift+F6 sends the top one down."""
-        desktop = self.desktop
-        if desktop is None or len(desktop._z_order) < 2:
-            return
-        if forward:
-            self.raise_window(desktop._z_order[0])
-        else:
-            top = desktop._z_order.pop()
-            desktop._z_order.insert(0, top)
-            desktop._rebuild_layers()
-            self.raise_window(desktop._z_order[-1])
 
     def regions(self) -> dict[str, Region]:
         """Where the Explorer, the editors, the Outline and Find in files' results go on the desktop."""
@@ -987,13 +903,6 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             window.editor.focus()
 
     # ------------------------------------------------------------ commands
-    async def run_dialog(self, dialog) -> Command:
-        """Run ``dialog`` modally and return the command it ended with. Call from a worker."""
-        return await self.push_screen_wait(DialogScreen(dialog))
-
-    def dialog_open(self) -> bool:
-        return isinstance(self.screen, DialogScreen)
-
     def action_command(self, name: str) -> None:
         # Priority bindings fire under a dialog too; the dialog owns the keyboard then.
         if not self.dialog_open():
@@ -1100,9 +1009,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         elif command in DEBUG_COMMANDS:
             await self.debug_command(command, info)
         elif command == Command.NEXT:
-            self._cycle(forward=True)
+            self.cycle_windows(forward=True)
         elif command == Command.PREV:
-            self._cycle(forward=False)
+            self.cycle_windows(forward=False)
         elif command == Command.ZOOM:
             if window is not None:
                 window.toggle_zoom()
