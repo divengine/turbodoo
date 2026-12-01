@@ -37,10 +37,8 @@ so none is stated here.
 | `acceptance/conftest.py` | `acceptance/conftest.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | `TURBODOO_` variables; the language server and debugger preconditions; five minutes per scenario. |
 | `acceptance/requirements.txt` | `acceptance/requirements.txt` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's extras. |
 | `acceptance/support/__init__.py` | `acceptance/support/__init__.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's support modules. |
-| `acceptance/support/isolation.py` | `acceptance/support/isolation.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's settings folders; synthetic fixtures instead of the examples. |
-| `acceptance/support/checkpoints.py` | `acceptance/support/checkpoints.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name and variables. |
+| `acceptance/support/isolation.py` | `acceptance/support/isolation.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Synthetic fixtures instead of the examples; the sandbox is TurboFrame's. |
 | `acceptance/support/pilot.py` | `acceptance/support/pilot.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name. |
-| `acceptance/support/processes.py` | `acceptance/support/processes.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's children (the language server, the debugger, git). |
 | `acceptance/support/terminal.py` | `acceptance/support/terminal.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | The turbodoo command. |
 | `acceptance/journeys/test_support_checks.py` | `acceptance/journeys/test_support_checks.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Without the generator's artifact checks; Turbodoo's app. |
 | `packaging/turbodoo.spec` | `packaging/divide.spec` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's packages and grammars, pygls, and debugpy's sources (its adapter runs from the binary). |
@@ -77,7 +75,10 @@ so none is stated here.
   the base of `TurbodooApp` (the themes at start-up, the desktop's CSS, the bars, numbered windows, busy, dialogs
   and the processes' end). `turboframe.lsp` holds the position, snippet and hover helpers of `core/lsp.py`,
   `turboframe.text` the glyph policy `tests/test_glyphs.py` checks, and `turboframe.process.quiet_env` the
-  environment without prompts or pagers of git, the debugger and the shell routes.
+  environment without prompts or pagers of git, the debugger and the shell routes. `turboframe.testing` gives the unit
+  tests `wait_for`, `dialog_ready` and their isolated settings, and `turboframe.testing.terminal` the acceptance
+  tests' fixtures, sandbox, process check and checkpoints (`acceptance/support/processes.py` and `checkpoints.py`
+  are gone; `turboframe[terminal]` installs tui-test and psutil).
 - [Textual](https://github.com/Textualize/textual): MIT.
 - [textual-vision](https://github.com/karellen/textual-vision) 0.0.1:
   Apache-2.0, pinned exactly.

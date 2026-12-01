@@ -30,16 +30,14 @@ a smoke test of the same path.
 
 | Path | What it holds |
 |---|---|
-| `acceptance/conftest.py` | The fixtures: `box` (isolation), `evidence`, `checkpoint`, `no_process_left`, `terminal`, and the preconditions `language_server` and `debugpy`. |
-| `acceptance/support/isolation.py` | `Sandbox`: the folder the test opens, and settings of its own. |
-| `acceptance/support/pilot.py` | `screen()`, `until()`, `until_on_screen()`: the screen as text, and waits on conditions. |
-| `acceptance/support/terminal.py` | Starting `turbodoo` in tui-test, Alt keys in one write, the exit code. |
-| `acceptance/support/processes.py` | The processes of one test, found by a mark in their environment. |
-| `acceptance/support/checkpoints.py` | The screens of a scenario at its meaningful moments. |
+| `acceptance/conftest.py` | TurboFrame's pytest plugin (`turboframe.testing.terminal`, prefix `TURBODOO` in `pyproject.toml`) gives the fixtures `box` (isolation), `evidence`, `checkpoint`, `no_process_left` and `terminal`, and the process check; Turbodoo adds the preconditions `language_server` and `debugpy` and the five-minute limit. |
+| `acceptance/support/isolation.py` | `copy_fixture`: the synthetic addons a test opens, in its sandbox. |
+| `acceptance/support/pilot.py` | `screen()` (TurboFrame's), `until()`, `until_on_screen()`: the screen as text, and waits on conditions. |
+| `acceptance/support/terminal.py` | `turbodoo_command()`: what the terminal tests start (TurboFrame's `start`, `alt` and `exit_code` drive it). |
 | `acceptance/journeys/test_at_*.py` | One file per journey, named after its ID. |
 | `acceptance/terminal/test_rt_*.py` | One file per real-terminal scenario. |
 | `acceptance/journeys/test_support_checks.py` | The support's own checks: each must fail when what it guards is broken. |
-| `acceptance/requirements.txt` | The tools besides `.[dev,python]`: tui-test and psutil, pinned exactly. |
+| `acceptance/requirements.txt` | The tools besides `.[dev,python]`: `turboframe[terminal]` at Turbodoo's pin (tui-test and psutil). |
 
 `acceptance/` is not in the unit tests' `testpaths`: it runs only when it is named, so nothing runs twice.
 Each test file's docstring repeats its scenario: the ID, the preconditions, the actions and what is expected.
@@ -62,7 +60,7 @@ test before a release); by default it is the `turbodoo` entry point next to the 
 - Each scenario works on a folder of its own, made by the test before Turbodoo starts, the way a
   developer's addons are already on disk. Fixtures are synthetic: no real customer code or data.
 - The user's preferences, histories and global settings are replaced by an empty folder of the test
-  (`XDG_CONFIG_HOME`, and `APPDATA` on Windows).
+  (`XDG_CONFIG_HOME`, and `APPDATA` on Windows), and so are the caches (`XDG_CACHE_HOME`, `LOCALAPPDATA`).
 - `TURBODOO_ACCEPTANCE_RUN` marks every process the test starts and every process those start (children
   inherit the environment): the language server, debugpy and the debugged program, git. After the
   scenario, `no_process_left` fails the test if any of them is alive, writes what is known of each to
