@@ -240,3 +240,30 @@ async def test_a_double_click_in_the_outline_goes_to_the_symbol(addon):
                 continue
         assert window.editor.cursor_location[0] == 16
         assert window.editor.selected_text == "action_borrow"
+
+
+async def test_finds_history_is_kept_in_the_preferences_and_offered_again(addon):
+    """The input lines' histories are TurboFrame's (turboframe.ui.history), in Turbodoo's preferences file under
+    "history": what was found is there after Find, and a later Find offers it again (Down opens the list)."""
+    from turbodoo.services import preferences
+
+    app = TurbodooApp(addon / "library" / "models" / "library_book.py")
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        editor_of(app).editor.focus()
+        await pilot.press("ctrl+f")
+        await wait_for(pilot, lambda: dialog_ready(app), what="Find")
+        await pilot.press(*"library.tag", "enter")
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="Find to close")
+    saved = preferences.load().get("history", {})
+    assert any("library.tag" in values for values in saved.values()), saved
+
+    again = TurbodooApp(addon / "library" / "models" / "library_book.py")
+    async with again.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: again.editors(), what="the editor")
+        editor_of(again).editor.focus()
+        await pilot.press("ctrl+f")
+        await wait_for(pilot, lambda: dialog_ready(again), what="Find")
+        await pilot.press("end", *["backspace"] * 30, "down")  # an empty line, then its history
+        await wait_for(pilot, lambda: "library.tag" in "\n".join(
+            strip.text for strip in again.screen._compositor.render_strips()), what="the history's list")

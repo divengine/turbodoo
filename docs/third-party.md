@@ -17,7 +17,6 @@ so none is stated here.
 | `src/turbodoo/tui/dialogs.py` | `src/divide/ui/dialogs.py` (`DialogScreen`, `_Dialog`, `MessageBox`, `FileList`, `shown_path`, `file_info`, `FileDialog`, `SearchDialog`, `replace_prompt`, `information`, `GotoLineDialog`, `browse_into`, `InputDialog`, `confirm`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's search options, filter, histories, shadows and colour roles. `MessageBox` is sized from cell widths. Adds Turbodoo's About box and its prompts for unsaved changes and for files changed on disk. |
 | `src/turbodoo/tui/colors.py` | `src/divide/ui/colors.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | An Odoo model as the sample, in Turbodoo's editor. The choice is kept in Turbodoo's user preferences. |
 | `src/turbodoo/services/preferences.py` | `src/divide/config.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's own `preferences.json`. `%APPDATA%` on Windows without `XDG_CONFIG_HOME`. The write is atomic. |
-| `src/turbodoo/tui/history.py` | `src/divide/ui/history.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Histories live in Turbodoo's user preferences. Uses `$turbodoo-` colour roles. |
 | `src/turbodoo/tui/icons.py` | `src/divide/ui/icons.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Marks for an Odoo addon's files (Python, XML views, CSV access rights, PO translations, the manifest) instead of Div's and PHP's. |
 | `src/turbodoo/tui/app.py` | `src/divide/app.py` (parts: the theme and colour depth at start-up, `watch_theme`, the desktop CSS, `get_default_screen`, `compose`, `busy`, `_cycle`, `_free_number`, `action_window`, `_initial_query`, `search_dialog`, `search`, `_replace`, `_select_in`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's desktop, commands, safety prompts and atomic saves. The Python debugger of `tui/debug.py`. File > New Odoo module (`tui/scaffold.py`). No Div, PHP, web or MCP features. |
 | `src/turbodoo/tui/findfiles.py` | `src/divide/ui/findfiles.py`, `src/divide/ui/palette.py` (`project_files`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | A time budget besides the file and match bounds. `.pyc` files are skipped. |
@@ -64,7 +63,7 @@ so none is stated here.
 ## Dependencies (not copied)
 
 - [TurboFrame](https://github.com/divengine/turboframe), pinned to commit
-  `fa5186404be8786fa56148b1beb453846b8942d8`: GPL-3.0-or-later. `turboframe.process` starts,
+  `ab1619fdc15042d340f8dbd875c91769679f0647`: GPL-3.0-or-later. `turboframe.process` starts,
   tracks, runs and stops the processes Turbodoo starts (git, the language server, the debugger, the
   shell routes); it holds what `services/children.py` and git's runner held here. `turboframe.ui`
   holds the desktop parts Turbodoo used from its own `tui/compat.py` (the Alt+letter fix), `tui/filter.py`
@@ -72,7 +71,8 @@ so none is stated here.
   (the drop-down menu bar and the status line's hints); Turbodoo sets TurboFrame's language to its own.
   `turboframe.ui.themes` holds the palettes, roles and colour logic of `tui/themes.py`, which keeps only
   Turbodoo's own token kinds, phosphor attributes and `$turbodoo-` prefix; `turboframe.ui.shadow` and
-  `turboframe.search` hold what `tui/shadow.py` and `core/search.py` held.
+  `turboframe.search` hold what `tui/shadow.py` and `core/search.py` held. `turboframe.ui.history` holds the
+  input lines' histories of `tui/history.py`, which now only gives it Turbodoo's preferences as their store.
 - [Textual](https://github.com/Textualize/textual): MIT.
 - [textual-vision](https://github.com/karellen/textual-vision) 0.0.1:
   Apache-2.0, pinned exactly.
