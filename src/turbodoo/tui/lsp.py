@@ -39,6 +39,7 @@ from textual_vision.button import Button
 from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
+from turboframe.ui.windows import LocationsWindow, MessageItem
 
 from turbodoo.core.lsp import clean_hover, from_snippet, plain_markup, to_offset
 from turbodoo.i18n import _, ngettext
@@ -47,7 +48,6 @@ from turbodoo.services.lsp import LspSession, PythonSetup, diagnostics_in
 from turbodoo.tui import frontend
 from turbodoo.tui.completion import CARET, Completion, CompletionResult, InfoPopup, signature_lines
 from turbodoo.tui.dialogs import _Dialog, browse_into, information, shown_path
-from turbodoo.tui.windows import LocationsWindow, MessageItem
 
 (CM_LSP_DEFINITION, CM_LSP_REFERENCES, CM_LSP_HOVER, CM_LSP_BACK, CM_LSP_PROBLEMS, CM_LSP_SETUP,
  CM_LSP_RESTART) = (Command.USER + n for n in range(201, 208))

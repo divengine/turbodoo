@@ -16,13 +16,13 @@ from textual_vision.button import Button
 from textual_vision.constants import Command
 from textual_vision.label import Label
 from textual_vision.list_box import ListBox
+from turboframe.ui.filter import Filtered, FilteredList
+from turboframe.ui.windows import WheelList, _TVWindow
 
 from turbodoo.i18n import _
 from turbodoo.services.instances import info_lines
 from turbodoo.tui.connections import PickList
 from turbodoo.tui.dialogs import Dialog, information
-from turbodoo.tui.filter import Filtered, FilteredList
-from turbodoo.tui.windows import WheelList, _TVWindow
 
 CM_INSPECT = Command.USER + 430
 INSTANCE_COMMANDS = {CM_INSPECT}

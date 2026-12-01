@@ -29,14 +29,14 @@ from textual.binding import Binding
 from textual.widgets import Tree
 from textual_vision.constants import Command, OptionFlag
 from textual_vision.group import TVViewMixin
+from turboframe.ui.filter import Filtered, FilteredTree
+from turboframe.ui.windows import _TVWindow
 
 from turbodoo.core.models import MAX_DEPTH, Edge, ModelIndex, Why
 from turbodoo.core.pysymbols import Symbol
 from turbodoo.i18n import _
 from turbodoo.services.models import ModelScan, scan_models
 from turbodoo.tui import themes
-from turbodoo.tui.filter import Filtered, FilteredTree
-from turbodoo.tui.windows import _TVWindow
 
 CM_MODELS = Command.USER + 440
 MAX_ROWS = 400  # rows under one node (a model's fields, a module's models): the rest is summed up

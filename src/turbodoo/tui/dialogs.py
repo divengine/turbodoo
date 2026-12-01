@@ -36,13 +36,13 @@ from textual_vision.label import Label
 from textual_vision.list_box import ListBox
 
 from rich.cells import cell_len
+from turboframe.ui.filter import Filtered, FilteredList
+from turboframe.ui.windows import PassiveScrollBar, RuleFrame, WheelList
 
 from turbodoo.core.search import SearchOptions
 from turbodoo.i18n import _
-from turbodoo.tui.filter import Filtered, FilteredList
 from turbodoo.tui.history import HistoryInput
 from turbodoo.tui.shadow import install_shadows
-from turbodoo.tui.windows import PassiveScrollBar, RuleFrame, WheelList
 
 CM_CHANGE_ALL = Command.USER + 100
 

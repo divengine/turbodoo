@@ -23,10 +23,10 @@ from textual_vision.constants import OptionFlag
 from textual_vision.group import Group
 from textual_vision.input_line import InputLine
 from textual_vision.list_box import ListBox
+from turboframe.ui.filter import PROMPT, FilteredList
+from turboframe.ui.windows import WheelList
 
 from turbodoo.services import preferences
-from turbodoo.tui.filter import PROMPT, FilteredList
-from turbodoo.tui.windows import WheelList
 
 MAX_ENTRIES = 20  # per history
 MAX_SHOWN = 8  # rows of the list before it scrolls

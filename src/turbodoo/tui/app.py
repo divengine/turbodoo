@@ -66,7 +66,11 @@ from textual_vision.frame import Frame
 from textual_vision.menus import Menu, MenuBar, MenuItem, Separator, SubMenu
 from textual_vision.status_line import StatusDef, StatusItem, StatusLine
 from textual_vision.window import Window
+from turboframe import i18n as turboframe_i18n
 from turboframe import process as children
+from turboframe.ui.compat import fix_alt_keys
+from turboframe.ui.desktop import DropMenuBar, HintStatusLine
+from turboframe.ui.windows import LocationsWindow
 
 from turbodoo.core.about import about_lines
 from turbodoo.core.pysymbols import Symbol
@@ -79,7 +83,6 @@ from turbodoo.services.files import ChangedOnDisk, FileProblem, read_source, wri
 from turbodoo.tui import icons as icons_mod
 from turbodoo.tui import themes
 from turbodoo.tui.colors import ColorsMixin
-from turbodoo.tui.compat import fix_alt_keys
 from turbodoo.tui.dialogs import (
     CM_CHANGE_ALL,
     DialogScreen,
@@ -147,8 +150,6 @@ from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
 from turbodoo.tui.shadow import ShadowScreen
-from turbodoo.tui.shell import DropMenuBar, HintStatusLine
-from turbodoo.tui.windows import LocationsWindow
 from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
 from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
 from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
@@ -254,7 +255,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
 
     def __init__(self, path: Path | None = None, *, palette: str | None = None, colors: str | None = None,
                  python: PythonSetup | None = None, workspace: Path | None = None) -> None:
-        fix_alt_keys()  # the TUI's own terminal compatibility (turbodoo.tui.compat)
+        fix_alt_keys()  # the TUI's own terminal compatibility (turboframe.ui.compat)
+        turboframe_i18n.use("en")  # TurboFrame's texts in Turbodoo's language (English), not the system's
         saved = preferences.load()
         palette = palette or saved.get("palette")
         palette = palette if palette in themes.THEMES else themes.DEFAULT

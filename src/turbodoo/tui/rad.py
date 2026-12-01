@@ -31,6 +31,7 @@ from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
 from textual_vision.list_box import ListBox
+from turboframe.ui.windows import WheelList
 
 from turbodoo.core import odoo_edit as edit
 from turbodoo.core import odoo_scaffold as gen
@@ -39,7 +40,6 @@ from turbodoo.services import rad
 from turbodoo.services.files import FileProblem, read_source
 from turbodoo.tui.dialogs import CM_BROWSE, Dialog, DialogScreen, FileDialog, browse_into, information, shown_path
 from turbodoo.tui.diffview import DiffView
-from turbodoo.tui.windows import WheelList
 
 CM_ADD_MODEL = Command.USER + 333
 CM_ADD_FIELDS = Command.USER + 334

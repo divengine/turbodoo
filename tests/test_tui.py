@@ -128,3 +128,22 @@ async def test_resize_keeps_the_shell():
         await pilot.resize_terminal(70, 20)
         await wait_for(pilot, lambda: app.size.width == 70, what="the new size")
         assert app.windows() and app.menu_bar is not None
+
+
+async def test_turboframes_texts_speak_turbodoos_language(tmp_path):
+    """TurboFrame follows the system's language at import; Turbodoo is English, so on a Spanish system the
+    Explorer's filter must still say "type to filter", not "escribe para filtrar"."""
+    from turboframe import i18n
+
+    i18n.use("es")  # as TurboFrame starts on a Spanish system
+    try:
+        app = TurbodooApp(tmp_path)
+        async with app.run_test(size=SIZE) as pilot:
+            def screen() -> str:
+                return "\n".join(strip.text for strip in app.screen._compositor.render_strips())
+
+            await wait_for(pilot, lambda: "type to filter" in screen() or "escribe para filtrar" in screen(),
+                           what="the Explorer's filter line")
+            assert "type to filter" in screen() and "escribe para filtrar" not in screen()
+    finally:
+        i18n.use("en")
