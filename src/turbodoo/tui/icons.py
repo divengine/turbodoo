@@ -2,64 +2,37 @@
 # Adapted from divengine/divide, src/divide/ui/icons.py, ecad7e0b70df57a09eba89454430cb8191ffa5a5;
 # changes: the marks of an Odoo addon's files (Python, XML views, CSV access rights, PO translations,
 # the manifest) instead of Div's and PHP's; no template-language lookup.
+# The marks, their modes and mark_for are TurboFrame's (turboframe.ui.icons); Turbodoo adds its file types.
 """File marks for the Explorer: one ASCII character, coloured by type.
 
-A Turbo Vision screen is a grid of cells: a character the terminal draws two
-cells wide shifts the rest of its line and breaks the frames. So every mark is
-plain ASCII, the same width in every terminal, font and platform, and it goes
-in the blank cell files already have where folders show their ► ▼: the tree
-keeps its width. Options > File type marks turns them on; the plain style
-(the default) leaves that cell blank.
+The marks and their modes are TurboFrame's (``turboframe.ui.icons``): plain
+ASCII, the same width in every terminal, in the blank cell files already have
+where folders show their ► ▼; the plain style (the default) leaves that cell
+blank. Turbodoo adds the files of an Odoo addon: XML views and data, CSV access
+rights, PO translations, the manifest, and the configuration files around them.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
+from turboframe.ui.icons import BY_EXTENSION, BY_NAME, FILE, MARKS, MODES, PLAIN, mark_for
 
-from turbodoo.tui import themes
+__all__ = ["BY_EXTENSION", "BY_NAME", "FILE", "MARKS", "MODES", "PLAIN", "mark_for"]
 
-PLAIN = "plain"
-MARKS = "marks"
-MODES = (PLAIN, MARKS)
-
-FILE = ("-", "lightgray")  # a file of no known type
-
-# by extension: (mark, colour slot) - a hint of the language where there is one
-BY_EXTENSION: dict[str, tuple[str, str]] = {
-    ".py": ("@", "yellow"),  # a decorator
+BY_EXTENSION.update({
     ".xml": ("<", "lightcyan"),  # views, data, QWeb
     ".csv": (",", "lightgreen"),  # ir.model.access.csv, data
     ".po": ("\"", "lightmagenta"),  # translations
     ".pot": ("\"", "magenta"),
-    ".js": (";", "yellow"),
-    ".css": ("*", "lightblue"),
     ".scss": ("*", "lightblue"),
-    ".json": (":", "yellow"),
-    ".md": ("#", "white"),
     ".rst": ("#", "white"),
-    ".html": ("<", "lightred"),
-    ".sh": ("$", "lightgreen"),
-    ".txt": ("=", "lightgray"),
     ".cfg": ("=", "lightgray"),
     ".conf": ("=", "lightgray"),
     ".toml": ("=", "lightgray"),
     ".yml": (":", "lightgray"),
     ".yaml": (":", "lightgray"),
-    ".png": ("^", "lightmagenta"),  # a mountain: a picture
-    ".jpg": ("^", "lightmagenta"),
-    ".gif": ("^", "lightmagenta"),
-    ".svg": ("^", "lightmagenta"),
-}
-BY_NAME: dict[str, tuple[str, str]] = {
+})
+BY_NAME.update({
     "__manifest__.py": ("&", "lightred"),  # the addon's manifest
     "__init__.py": ("+", "darkgray"),
-    ".gitignore": ("!", "lightred"),
-    "LICENSE": ("c", "lightgray"),
     "requirements.txt": ("=", "brown"),
-}
-
-
-def mark_for(path: Path, palette: themes.Palette | None = None) -> tuple[str, str]:
-    """``(mark, colour)`` of a file; the colour is the slot's ``#RRGGBB`` in the palette."""
-    mark, slot = BY_NAME.get(path.name) or BY_EXTENSION.get(path.suffix.lower()) or FILE
-    return mark, (palette or themes.current()).hex(slot)
+})

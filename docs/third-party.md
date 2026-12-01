@@ -62,7 +62,7 @@ so none is stated here.
 ## Dependencies (not copied)
 
 - [TurboFrame](https://github.com/divengine/turboframe), pinned to commit
-  `3b201e7fc7f189dfe6f9d7caa000aba7c12ebef5`: GPL-3.0-or-later. `turboframe.process` starts,
+  `2d2de2b238cf8aef86d1916744111862aa737d70`: GPL-3.0-or-later. `turboframe.process` starts,
   tracks, runs and stops the processes Turbodoo starts (git, the language server, the debugger, the
   shell routes); it holds what `services/children.py` and git's runner held here. `turboframe.ui`
   holds the desktop parts Turbodoo used from its own `tui/compat.py` (the Alt+letter fix), `tui/filter.py`
@@ -73,7 +73,9 @@ so none is stated here.
   `turboframe.search` hold what `tui/shadow.py` and `core/search.py` held. `turboframe.ui.history` holds the
   input lines' histories of `tui/history.py`, which now only gives it Turbodoo's preferences as their store. `turboframe.ui.dialogs` holds the
   dialogs of `tui/dialogs.py`, which keeps Turbodoo's own About box and its questions about unsaved and
-  changed files.
+  changed files. `turboframe.ui.colors` holds Options > Colors, to which `tui/colors.py` gives Turbodoo's
+  sample and preferences, and `turboframe.ui.icons` the Explorer's file marks, to which `tui/icons.py` adds
+  an Odoo addon's file types.
 - [Textual](https://github.com/Textualize/textual): MIT.
 - [textual-vision](https://github.com/karellen/textual-vision) 0.0.1:
   Apache-2.0, pinned exactly.

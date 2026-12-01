@@ -131,3 +131,51 @@ async def test_find_in_files_lists_matches_and_goes_to_one(addon):
         results.activate(1)
         await wait_for(pilot, lambda: app.editors(), what="the file at the match")
         assert app.editors()[0].editor.selected_text == "borrowed"
+
+
+async def test_options_colors_previews_cancels_and_keeps_the_choice(addon):
+    """Options > Colors (TurboFrame's dialog): Turbodoo's sample, a preview per theme, Cancel goes back, OK
+    keeps the theme and the depth in the user's preferences."""
+    from turbodoo.tui.app import CM_COLORS
+    from turbodoo.tui.colors import ColorsDialog
+    from turbodoo.tui.editor import CodeEditor
+
+    preferences.save({})
+    app = TurbodooApp(addon, palette="turbo-pascal")
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.explorer() is not None, what="the desktop")
+        app.run_command(CM_COLORS)
+        await wait_for(pilot, lambda: dialog_ready(app) and isinstance(app.screen.dialog, ColorsDialog),
+                       what="the Colors dialog")
+        dialog = app.screen.dialog
+        assert isinstance(dialog.sample, CodeEditor) and "library.book" in dialog.sample.text
+        await wait_for(pilot, lambda: dialog.current is dialog.themes, what="the themes as the current control")
+        await pilot.press("down")
+        await wait_for(pilot, lambda: app.theme == "turbo-c", what="the preview")
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="the dialog to close")
+        assert app.theme == "turbo-pascal" and "palette" not in preferences.load()
+
+        app.run_command(CM_COLORS)
+        await wait_for(pilot, lambda: dialog_ready(app) and isinstance(app.screen.dialog, ColorsDialog),
+                       what="the Colors dialog again")
+        dialog = app.screen.dialog
+        await wait_for(pilot, lambda: dialog.current is dialog.themes, what="the themes as the current control")
+        await pilot.press("down")
+        await wait_for(pilot, lambda: app.theme == "turbo-c", what="the preview")
+        await pilot.press("enter")  # OK, the default button
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="the dialog to close")
+        assert app.theme == "turbo-c"
+    assert preferences.load()["palette"] == "turbo-c" and preferences.load()["colors"] == "auto"
+
+
+def test_the_explorer_marks_an_addons_files():
+    from turbodoo.tui import icons
+
+    palette = themes.get("turbo-pascal")
+    assert icons.mark_for(Path("__manifest__.py"), palette) == ("&", palette.hex("lightred"))
+    assert icons.mark_for(Path("views.xml"), palette) == ("<", palette.hex("lightcyan"))
+    assert icons.mark_for(Path("ir.model.access.csv"), palette) == (",", palette.hex("lightgreen"))
+    assert icons.mark_for(Path("es.po"), palette)[0] == '"'
+    assert icons.mark_for(Path("loan.py"), palette)[0] == "@"  # TurboFrame's own
+    assert icons.mark_for(Path("unknown.bin"), palette) == ("-", palette.hex("lightgray"))
