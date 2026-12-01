@@ -47,15 +47,28 @@ from textual_vision.cluster import CheckBoxes
 from textual_vision.constants import Command, OptionFlag
 from textual_vision.group import TVViewMixin
 from textual_vision.label import Label
+from turboframe.ui.diffview import DiffView, highlight_spans
 from turboframe.ui.filter import Filtered, FilteredTree
 from turboframe.ui.windows import HRule, IndicatorFrame, VRule, _TVWindow
 
 from turbodoo.i18n import _, ngettext
-from turbodoo.services import git
+from turbodoo.services import git, preferences
 from turbodoo.tui import themes
 from turbodoo.tui.dialogs import _Dialog, information
-from turbodoo.tui.diffview import DiffView
 from turbodoo.tui.editor import CodeEditor
+
+
+def editor_colours(path: str, text: str) -> list[list[tuple[int, int, str]]]:
+    """The colours Turbodoo's editor gives ``text`` as a file at ``path`` (per line, (start, end, token kind)):
+    the diff viewer paints the code with them; none for a file the editor has no language for."""
+    editor = CodeEditor(text, path=Path(path), read_only=True)
+    return highlight_spans(editor, text) if editor.language else []
+
+
+# TurboFrame's diff viewer (Git's windows, the RAD previews): the side-by-side choice is kept in the user's
+# preferences, the code painted in the editor's colours
+DiffView.store = preferences
+DiffView.syntax = editor_colours
 
 LOG_LINES = 2000
 REFRESH = 5.0  # seconds between two looks at the repository (the Explorer's border and marks)

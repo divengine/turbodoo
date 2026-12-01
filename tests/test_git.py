@@ -6,7 +6,6 @@ The repository is made here with its own identity and no signing, so the user's 
 
 from __future__ import annotations
 
-import asyncio
 import shutil
 import subprocess
 from pathlib import Path
@@ -43,35 +42,47 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def test_status_stage_unstage_commit_and_log(repo):
-    book = repo / "library" / "models" / "book.py"
-    book.write_bytes((MODEL + '    pages = fields.Integer()\n').encode())
-    (repo / "NOTES.md").write_bytes(b"notes\n")
+def test_turbodoos_windows_offer_no_destructive_or_remote_operation():
+    """The service (TurboFrame's) can discard, switch, merge, stash, amend and talk to a remote; Turbodoo's
+    interface calls none of them: it reads, stages, unstages and makes new commits only."""
+    import re
 
-    async def flow():
-        state = await git.status(repo)
-        assert {(c.area, c.path) for c in state.changes} == {("changes", "library/models/book.py"),
-                                                             ("untracked", "NOTES.md")}
-        assert state.branch == "main"
-        await git.stage(repo, ["library/models/book.py"])
-        assert [c.path for c in (await git.status(repo)).area("staged")] == ["library/models/book.py"]
-        assert "+    pages = fields.Integer()" in await git.diff_of(repo, (await git.status(repo)).area("staged")[0])
-        await git.unstage(repo, ["library/models/book.py"])
-        assert not (await git.status(repo)).area("staged")
-        await git.stage(repo, ["library/models/book.py"])
-        result = await git.commit(repo, "Library: pages")
-        assert result.ok, result.output
-        commits = await git.log(repo)
-        assert [c.subject for c in commits if c.oid][:2] == ["Library: pages", "Library addon"]
-        assert [c.path for c in (await git.status(repo)).changes] == ["NOTES.md"]  # untracked stays untouched
+    from helpers import SRC
 
-    asyncio.run(flow())
+    offered = set()
+    for path in sorted((SRC / "tui").rglob("*.py")):
+        offered |= set(re.findall(r"\bgit\.(\w+)\(", path.read_text(encoding="utf-8")))
+    assert offered, "the interface calls the service"
+    assert not offered & {"discard", "push", "pull", "fetch", "merge", "abort_merge", "stash", "unstash",
+                          "drop_stash", "switch", "delete_branch", "create_branch"}, offered
+    assert "amend=" not in (SRC / "tui" / "git.py").read_text(encoding="utf-8")  # new commits only
 
 
-def test_the_service_offers_no_destructive_or_remote_operation():
-    for name in ("discard", "push", "pull", "fetch", "merge", "abort_merge", "stash", "drop_stash", "switch",
-                 "delete_branch", "create_branch"):
-        assert not hasattr(git, name), name
+async def test_the_diff_of_a_file_in_the_editors_colours_and_side_by_side_kept(repo):
+    """TurboFrame's diff viewer, set up by Turbodoo: the code in its editor's colours, and the side-by-side
+    choice (s) kept in the user's preferences for the next viewer."""
+    from turboframe.ui.diffview import SETTING
+
+    from turbodoo.services import preferences
+    from turbodoo.tui.git import CM_GIT_DIFF_FILE, DiffView, DiffWindow
+
+    path = repo / "library" / "models" / "book.py"
+    path.write_bytes((MODEL + '    pages = fields.Integer()\n').encode())
+    app = TurbodooApp(path)
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        app.run_command(CM_GIT_DIFF_FILE)
+        await wait_for(pilot, lambda: any(isinstance(w, DiffWindow) and w.view.rows for w in app.windows()),
+                       timeout=15, what="the diff of the file")
+        view = next(w for w in app.windows() if isinstance(w, DiffWindow)).view
+        assert isinstance(view, DiffView) and not view.side_by_side
+        added = next(line for f in view.diff.files for h in f.hunks for line in h.lines if line.kind == "+")
+        assert {kind for _start, _end, kind in view._syntax[id(added)]} >= {"variable", "operator"}
+        await wait_for(pilot, lambda: view.has_focus, what="the diff focused")
+        await pilot.press("s")
+        await wait_for(pilot, lambda: view.side_by_side, what="side by side")
+        assert preferences.load()[SETTING] is True
+        assert DiffView().side_by_side  # the next viewer
 
 
 async def test_save_marks_the_explorer_then_stage_and_commit_from_the_windows(repo):
@@ -105,8 +116,9 @@ async def test_save_marks_the_explorer_then_stage_and_commit_from_the_windows(re
         await pilot.press("ctrl+k")
         await wait_for(pilot, lambda: dialog_ready(app), what="the commit dialog")
         await pilot.press("ctrl+j")  # an empty message is refused
-        await pilot.pause(0.3)
-        assert isinstance(app.screen, DialogScreen) and "Write a message" in str(app.screen.dialog.what.render())
+        await wait_for(pilot, lambda: "Write a message" in str(app.screen.dialog.what.render()),
+                       what="the refusal")
+        assert isinstance(app.screen, DialogScreen)
         await pilot.press(*"Library: pages")
         await pilot.press("ctrl+j")
         await wait_for(pilot, lambda: sh(repo, "log", "-1", "--format=%s") == "Library: pages\n", timeout=15,
