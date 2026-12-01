@@ -145,7 +145,7 @@ from turbodoo.tui.git import (
     GitMixin,
     _GitWindow,
 )
-from turbodoo.tui.models import CM_MODELS, ModelsMixin, ModelsWindow
+from turbodoo.tui.models import CM_MODELS, CM_MODELS_SOURCE, ModelsMixin, ModelsWindow
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
@@ -378,6 +378,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("Find ~r~esults"), CM_RESULTS),
                     MenuItem(_("~P~roblems"), CM_LSP_PROBLEMS),
                     MenuItem(_("Odoo ~m~odels"), CM_MODELS),
+                    MenuItem(_("Odoo models ~s~ource..."), CM_MODELS_SOURCE, "Ctrl+E"),
                     Separator(),
                     MenuItem(_("~T~ile"), Command.TILE),
                     MenuItem(_("C~a~scade"), Command.CASCADE),
@@ -1087,6 +1088,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.add_fields(info if isinstance(info, Path) else None)
         elif command == CM_MODELS:
             self.show_models()
+        elif command == CM_MODELS_SOURCE:
+            await self.choose_models_source()
         elif command in WORKSPACE_COMMANDS:
             await self.workspace_command(command, info)
         elif command in CONNECTION_COMMANDS:
