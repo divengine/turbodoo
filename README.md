@@ -48,8 +48,8 @@ migration assistance.
 
 ## Install
 
-Each [release](https://github.com/divengine/turbodoo/releases) has a standalone binary for Linux, macOS and
-Windows (with nothing else to install), Linux packages (deb, rpm, apk, Arch, AppImage), a Windows installer,
+Linux and Windows are the supported platforms. Each [release](https://github.com/divengine/turbodoo/releases) has a
+standalone binary for both (with nothing else to install), Linux packages (deb, rpm, apk, Arch, AppImage), a Windows installer,
 and the Python wheel. As a Python package (3.11 or later), with the language server and the debugger:
 
 ```sh

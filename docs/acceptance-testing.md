@@ -49,7 +49,7 @@ Each test file's docstring repeats its scenario: the ID, the preconditions, the 
 ```sh
 pip install -e ".[dev,python]" -r acceptance/requirements.txt
 python -m pytest -v acceptance/journeys    # the user journeys
-python -m pytest -v acceptance/terminal    # the real terminal (Linux, macOS)
+python -m pytest -v acceptance/terminal    # the real terminal (Linux)
 ```
 
 `TURBODOO_ACCEPTANCE_STRICT=1` makes a scenario whose precondition is missing (basedpyright, debugpy,
@@ -99,7 +99,7 @@ indexes it in the project's page and runs qa-evidence's validator; it commits an
 
 ## 8. CI integration
 
-`.github/workflows/tests.yml` has, besides the unit and integration matrix (Linux, macOS and Windows,
+`.github/workflows/tests.yml` has, besides the unit and integration matrix (Linux and Windows,
 Python 3.11 and 3.12):
 
 - `acceptance`: `acceptance/journeys` on ubuntu-latest, Python 3.12;

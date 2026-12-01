@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: macOS (manual)
+
+# Linux and Windows are the supported platforms for now: macOS never runs by itself, gates nothing and is
+# not part of a release. This keeps its configuration, to run by hand (Actions > macOS (manual) > Run
+# workflow) when macOS support is taken up again (see the issue on it).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install Turbodoo, its Python language server and the test tools
+        run: python -m pip install -e ".[dev,python]"
+
+      - name: Tests
+        shell: bash
+        run: python -m pytest -v -p no:cacheprovider -rs --timeout=120 -o faulthandler_timeout=300
+
+  binary:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: macos-arm64 }
+          - { os: macos-15-intel, target: macos-x86_64 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: The standalone binary and its archive
+        shell: bash
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          name="turbodoo-$version-${{ matrix.target }}"
+          python -m pip install --upgrade pip
+          pip install ".[python]" pyinstaller
+          pyinstaller --noconfirm --clean packaging/turbodoo.spec
+          ./dist/turbodoo --version
+          mkdir -p out "$name"
+          cp README.md LICENSE dist/turbodoo "$name/"
+          tar -czf "out/$name.tar.gz" "$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
