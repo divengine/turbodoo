@@ -34,6 +34,7 @@ from turboframe.lsp.session import (  # noqa: F401 (the rest of Turbodoo, its te
     Location,
     ServerDiagnostic,
     ServerSpec,
+    find_command,
     section_of,
     server_temp_dir,
     uri_of,
@@ -61,6 +62,7 @@ def _bin_dir(prefix: Path) -> Path:
 
 
 def _executable(folder: Path, name: str) -> Path | None:
+    """``name`` in ``folder`` (``.exe`` or ``.cmd`` on Windows), runnable: an environment's Python."""
     for candidate in (folder / name, folder / f"{name}.exe", folder / f"{name}.cmd"):
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return candidate
@@ -69,20 +71,16 @@ def _executable(folder: Path, name: str) -> Path | None:
 
 def find_server(interpreter: Path | None = None) -> tuple[ServerSpec, list[str]] | None:
     """The first server found, and its command line: in the interpreter's environment, then in Turbodoo's
-    own environment (``turbodoo[python]``), then on the PATH."""
+    own environment (``turbodoo[python]``), then on the PATH (TurboFrame's ``find_command``)."""
     folders = []
     if interpreter is not None:
         folders.append(interpreter.parent)
     folders.append(_bin_dir(Path(sys.prefix)))
     folders.append(Path(sys.executable).parent)
     for server in SERVERS:
-        for folder in folders:
-            found = _executable(folder, server.command[0])
-            if found is not None:
-                return server, [str(found), *server.command[1:]]
-        found = shutil.which(server.command[0])
-        if found:
-            return server, [found, *server.command[1:]]
+        command = find_command(server, Path.cwd(), folders=folders)
+        if command is not None:
+            return server, command
     return None
 
 
