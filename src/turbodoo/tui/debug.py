@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Adapted from divengine/divide, src/divide/ui/runner.py (PickList, DEBUG_CSS, _ListWindow, CallStackWindow;
-# from RunMixin: _run_init, debugging, paused, _script_to_run, debug_start, sync_breakpoints, debug_resume,
-# _debug_paused, _debug_ended, debug_reset, debug_hint, refresh_debug_marks, toggle_breakpoint, select_frame,
+# Adapted from divengine/divide, src/divide/ui/runner.py (from RunMixin: _run_init, debugging, paused,
+# _script_to_run, debug_start, sync_breakpoints, debug_resume, _debug_paused, _debug_ended, debug_reset, debug_hint, refresh_debug_marks, toggle_breakpoint, select_frame,
 # refresh_debug_windows), 0505ed5a5cdcd2dcbaa035cfb711a845dad25e77;
 # changes: Python through debugpy and the Debug Adapter Protocol (turbodoo.services.debug) instead of PHP with
 # Xdebug; the session's events update the IDE as they come (the program runs while the IDE stays usable)
 # instead of awaiting each resume; a Variables window of expandable scopes instead of Watches; the program's
 # output in its own window (a traceback's lines go to their place); Odoo server targets confirmed before they
-# start; no web requests, Function tests, run without the debugger or evaluate dialog.
+# start; no web requests, Function tests, run without the debugger or evaluate dialog. The list windows (PickList,
+# ListWindow, CallStackWindow, debug_css) are TurboFrame's (turboframe.ui.debugwindows).
 """The Python debugger in the IDE, the Turbo Pascal way.
 
 ``DebugMixin`` is part of the app. Ctrl+F8 (or a click on the line number) sets or removes a breakpoint;
@@ -34,9 +34,9 @@ from textual_vision.button import Button
 from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
-from textual_vision.list_box import ListBox
-from turboframe.ui.filter import Filtered, FilteredList
-from turboframe.ui.windows import LocationsWindow, MessageItem, WheelList, _TVWindow
+from turboframe.ui.debugwindows import CallStackWindow as _CallStackWindow
+from turboframe.ui.debugwindows import ListWindow, debug_css
+from turboframe.ui.windows import LocationsWindow, MessageItem, _TVWindow
 
 from turbodoo.core.dap import split_arguments, traceback_place
 from turbodoo.i18n import _
@@ -56,79 +56,16 @@ NOT_STOPPED = _("The program is running: Ctrl+F2 ends it")
 MEMBERS = 300  # members of one variable shown
 
 
-# Turbo Pascal's debugger windows: all cyan, black text, the chosen line white on red
-# (in the Borland palettes: the colours are the palette's debug-* roles).
-
-
-class PickList(WheelList, FilteredList, ListBox):
-    DEFAULT_CSS = """
-    PickList { background: $turbodoo-debug-bg; }
-    PickList > .list-viewer--normal { color: $turbodoo-debug-text; background: $turbodoo-debug-bg; }
-    PickList > .list-viewer--focused { color: $turbodoo-debug-selected; background: $turbodoo-debug-selected-bg; }
-    """
-    can_focus = True
-
-    def select_item(self, item: int) -> None:
-        super().select_item(item)
-        window = next((a for a in self.ancestors if isinstance(a, _ListWindow)), None)
-        if window is not None:
-            window.activate(self.original(item))
-
-    def on_click(self, event) -> None:
-        if event.chain >= 2:
-            self.select_item(self.focused)
-
-
-DEBUG_CSS = """
-    {name} {{ background: $turbodoo-debug-bg; }}
-    {name} IndicatorFrame .frame--active {{ color: $turbodoo-debug-frame; }}
-    {name} IndicatorFrame .frame--passive {{ color: $turbodoo-debug-frame-passive; }}
-    {name} IndicatorFrame .frame--title {{ color: $turbodoo-debug-title; }}
-"""
-
-
-class _ListWindow(_TVWindow):
-    EMPTY = _("(not running)")
-
-    def __init__(self, title: str, number: int = 0) -> None:
-        super().__init__(title, number=number)
-        self.list = PickList([])
-        self.lines: list[str] = []
-
-    def compose_content(self) -> ComposeResult:
-        yield Filtered(self.list)
-
-    def show(self, lines: list[str], keep: int | None = None) -> None:
-        if lines == self.lines and keep is None:
-            return
-        if keep is None:
-            keep = self.list.current if self.lines and len(lines) == len(self.lines) else 0
-        self.lines = lines or [self.EMPTY]
-        self.list.set_list(self.lines)
-        if keep > 0:
-            self.list.focus_original(min(keep, len(self.lines) - 1))
-
-    def activate(self, index: int) -> None:
-        pass
-
-
-class CallStackWindow(_ListWindow):
+class CallStackWindow(_CallStackWindow):
     """Where the program is: the innermost call first. Enter shows a frame (and its variables)."""
 
-    DEFAULT_CSS = DEBUG_CSS.format(name="CallStackWindow")
     HINT = _("Enter show the call and its variables")
 
-    def __init__(self, number: int = 0) -> None:
-        super().__init__(_("Call stack"), number=number)
 
-    def activate(self, index: int) -> None:
-        self.app.run_worker(self.app.select_frame(index), group="debug-view")  # type: ignore[attr-defined]
-
-
-class VariablesWindow(_ListWindow):
+class VariablesWindow(ListWindow):
     """The variables of the frame shown: its scopes (Locals unfolded), Enter unfolds or folds a member."""
 
-    DEFAULT_CSS = DEBUG_CSS.format(name="VariablesWindow")
+    DEFAULT_CSS = debug_css("VariablesWindow")
     HINT = _("Enter unfold or fold · type to filter")
 
     def __init__(self, number: int = 0) -> None:

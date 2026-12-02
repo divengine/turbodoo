@@ -26,3 +26,23 @@ def test_command_numbers_are_unique():
                     clashes.append(f"{owner} and {info.name}.{name} are both {value}")
             seen.setdefault(value, f"{info.name}.{name}")
     assert not clashes, clashes
+
+
+def test_turbodoos_own_commands_stay_out_of_turboframes_range():
+    """TurboFrame's components number their commands in ``FRAMEWORK_COMMANDS`` (``Command.USER + 10000`` to
+    ``10999``): a command of Turbodoo's own there would run one of TurboFrame's."""
+    import turboframe.ui
+    from turboframe.ui.desktop import FRAMEWORK_COMMANDS
+
+    framework = set()
+    for info in pkgutil.iter_modules(turboframe.ui.__path__):
+        module = importlib.import_module(f"turboframe.ui.{info.name}")
+        framework |= {v for n, v in vars(module).items() if n.startswith("CM_") and isinstance(v, int)}
+    inside = []
+    for info in pkgutil.iter_modules(turbodoo.tui.__path__):
+        module = importlib.import_module(f"turbodoo.tui.{info.name}")
+        for name, value in vars(module).items():
+            if name.startswith("CM_") and isinstance(value, int) and value in FRAMEWORK_COMMANDS \
+                    and value not in framework:
+                inside.append(f"{info.name}.{name} = {value}")
+    assert not inside, inside
