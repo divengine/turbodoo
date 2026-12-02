@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import re
 import shlex
-import subprocess
 import sys
 
 _HEADER_END = b"\r\n\r\n"
@@ -56,13 +55,10 @@ class Framer:
                 raise ProtocolError(f"not JSON: {body[:80]!r}") from exc
 
 
-def command_line(argv: list[str]) -> str:
-    """``argv`` as the shell of this system would take it (what the user is shown before a launch)."""
-    return subprocess.list2cmdline(argv) if sys.platform == "win32" else shlex.join(argv)
-
-
 def split_arguments(text: str) -> list[str]:
-    """Arguments typed on one line, as a shell splits them (quotes keep spaces)."""
+    """Arguments typed on one line, as a shell splits them (quotes keep spaces); bad quoting is a ValueError the
+    dialog shows. Not TurboFrame's ``process.split_arguments``: that one splits bad quoting on spaces without
+    saying so, and ``core`` uses the standard library only."""
     return shlex.split(text, posix=sys.platform != "win32")
 
 

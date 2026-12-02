@@ -15,20 +15,10 @@ so none is stated here.
 | Turbodoo file | Adapted from | Commit | Changes |
 |---|---|---|---|
 | `src/turbodoo/tui/colors.py` | `src/divide/ui/colors.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | An Odoo model as the sample, in Turbodoo's editor. The choice is kept in Turbodoo's user preferences. |
-| `src/turbodoo/services/preferences.py` | `src/divide/config.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's own `preferences.json`. `%APPDATA%` on Windows without `XDG_CONFIG_HOME`. The write is atomic. |
 | `src/turbodoo/tui/icons.py` | `src/divide/ui/icons.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Marks for an Odoo addon's files (Python, XML views, CSV access rights, PO translations, the manifest) instead of Div's and PHP's. |
-| `src/turbodoo/tui/app.py` | `src/divide/app.py` (parts: the theme and colour depth at start-up, `watch_theme`, the desktop CSS, `get_default_screen`, `compose`, `busy`, `_cycle`, `_free_number`, `action_window`, `_initial_query`, `search_dialog`, `search`, `_replace`, `_select_in`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's desktop, commands, safety prompts and atomic saves. The Python debugger of `tui/debug.py`. File > New Odoo module (`tui/scaffold.py`). No Div, PHP, web or MCP features. |
-| `src/turbodoo/tui/findfiles.py` | `src/divide/ui/findfiles.py`, `src/divide/ui/palette.py` (`project_files`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | A time budget besides the file and match bounds. `.pyc` files are skipped. |
-| `src/turbodoo/tui/editor.py` | `src/divide/editor/div_editor.py` (`_render_line`, `reveal_cursor`, `apply_palette`, `set_server_diagnostics`, `diagnostic_at`), `src/divide/editor/theme.py` (`editor_theme`, `all_themes`), `src/divide/ui/windows.py` (`EditorWindow`; from `EditorView`: `set_change_marks`, `render_line`, `MARGIN_MARKS`, the completion, signature and documentation boxes, `_on_key`, `on_blur`, `on_click`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5`; the debugger's marks (`EditorView.set_debug_marks`, `render_line`) from `0505ed5a5cdcd2dcbaa035cfb711a845dad25e77` | Textual's own tree-sitter grammars instead of Divide's lexers. Completion from the language server only. Diagnostics drawn as highlights of TextArea's lines. Ctrl+click goes to the definition. A click on a line number toggles its breakpoint. Saves through `turbodoo.services.files`. Enter keeps the indentation. |
-| `src/turbodoo/tui/explorer.py` | `src/divide/ui/windows.py` (`ProjectTree` with its git marks, `ProjectWindow`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Python files unfold into Odoo models, fields and methods (`turbodoo.core.pysymbols`). No folder watching. |
-| `src/turbodoo/tui/explorer_ops.py` | `src/divide/ui/explorer.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's Explorer, editors and Outline. The open folder cannot be deleted. A delete warns about windows with unsaved changes first. |
 | `src/turbodoo/tui/outline.py` | `src/divide/ui/outline.py` (`OutlineTree`, `OutlineWindow`, the debounced redo) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Python symbols from `turbodoo.core.pysymbols`. No filter. The bar follows the cursor. A syntax error keeps the last good outline. |
-| `src/turbodoo/tui/git.py` | `src/divide/ui/git.py` | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Turbodoo's windows, Explorer, editors, dialogs and layout. Left out: Blame, Branches, pull, push, fetch, discard, amend, merge, stash and new branches. The commit dialog has no amend option. |
-| `src/turbodoo/services/lsp.py` | `src/divide/lsp/client.py` (`LspSession`, `ServerDiagnostic`, `Location`, `uri_of`, `diagnostics_in`, the temp directory), `src/divide/lsp/__init__.py` (`ServerSpec`, `find_command`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | Python's servers (basedpyright, pyright) instead of PHP's. The settings come from the Python environment and the Odoo source roots (`PythonSetup`, `odoo_tree`). Adds references. |
-| `src/turbodoo/tui/completion.py` | `src/divide/ui/completion.py` (`CompletionPopup`, `InfoPopup`, `signature_lines`), `src/divide/lang/div/complete.py` (`CARET`, `Completion`, `CompletionResult`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | The completion's data classes live here. |
-| `src/turbodoo/tui/lsp.py` | `src/divide/ui/lsp.py` (`LspMixin`, `signature_layout`, `completion_result`, `ServersDialog`) | `ecad7e0b70df57a09eba89454430cb8191ffa5a5` | One Python server for the open folder. `PythonSetupDialog` (the interpreter and the Odoo source roots) instead of the choice of a server. Adds Find references, the Problems window and Go back. The hover shows in a box under the cursor. |
 | `src/turbodoo/services/debug.py` | `src/divide/run/dbgp.py` (`DebugError`, `Location`, `Frame`, `DebugSession`: its states, `start`, `stop`, `_shutdown`) | `0505ed5a5cdcd2dcbaa035cfb711a845dad25e77` | The Debug Adapter Protocol with debugpy's adapter instead of DBGp with Xdebug. Threads, scopes and expandable variables. Python and Odoo launch targets. The debugged process is ended by its process id. |
-| `src/turbodoo/tui/debug.py` | `src/divide/ui/runner.py` (`PickList`, `DEBUG_CSS`, `_ListWindow`, `CallStackWindow`; from `RunMixin`: `_run_init`, `debugging`, `paused`, `_script_to_run`, `debug_start`, `sync_breakpoints`, `debug_resume`, `_debug_paused`, `_debug_ended`, `debug_reset`, `debug_hint`, `refresh_debug_marks`, `toggle_breakpoint`, `select_frame`, `refresh_debug_windows`) | `0505ed5a5cdcd2dcbaa035cfb711a845dad25e77` | Python through debugpy and DAP instead of PHP with Xdebug. The session's events update the IDE as they come. A Variables window of expandable scopes instead of Watches. The program's output in its own window. Odoo server targets are confirmed before they start. No web requests, Function tests or evaluate dialog. |
+| `src/turbodoo/tui/debug.py` | `src/divide/ui/runner.py` (from `RunMixin`: `_run_init`, `debugging`, `paused`, `_script_to_run`, `debug_start`, `sync_breakpoints`, `debug_resume`, `_debug_paused`, `_debug_ended`, `debug_reset`, `debug_hint`, `refresh_debug_marks`, `toggle_breakpoint`, `select_frame`, `refresh_debug_windows`) | `0505ed5a5cdcd2dcbaa035cfb711a845dad25e77` | Python through debugpy and DAP instead of PHP with Xdebug. The session's events update the IDE as they come. A Variables window of expandable scopes instead of Watches. The program's output in its own window. Odoo server targets are confirmed before they start. No web requests, Function tests or evaluate dialog. |
 | `tests/test_alt_keys.py` | `tests/test_alt_keys.py` | `6e85a4ea1a4550a65630b1360732d496308c192d` | The fix is applied explicitly. Adds tests for idempotence and for plain letters. |
 | `tests/test_ci_policy.py` | `tests/test_ci_policy.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's paths; `docs/` that the tests read is code; `TURBODOO_ACCEPTANCE_STRICT`. |
 | `.github/scripts/ci_policy.py` | `.github/scripts/ci_policy.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name; the `docs/` files the tests read (`READ_BY_TESTS`) are code. |
@@ -55,30 +45,36 @@ so none is stated here.
 
 ## Dependencies (not copied)
 
-- [TurboFrame](https://github.com/divengine/turboframe), pinned to commit
-  `2d2de2b238cf8aef86d1916744111862aa737d70`: GPL-3.0-or-later. `turboframe.process` starts,
-  tracks, runs and stops the processes Turbodoo starts (git, the language server, the debugger, the
-  shell routes); it holds what `services/children.py` and git's runner held here. `turboframe.ui`
-  holds the desktop parts Turbodoo used from its own `tui/compat.py` (the Alt+letter fix), `tui/filter.py`
-  (type to filter), `tui/windows.py` (the window chrome and the list of locations) and `tui/shell.py`
-  (the drop-down menu bar and the status line's hints); Turbodoo sets TurboFrame's language to its own.
-  `turboframe.ui.themes` holds the palettes, roles and colour logic of `tui/themes.py`, which keeps only
-  Turbodoo's own token kinds, phosphor attributes and `$turbodoo-` prefix; `turboframe.ui.shadow` and
-  `turboframe.search` hold what `tui/shadow.py` and `core/search.py` held. `turboframe.ui.history` holds the
-  input lines' histories of `tui/history.py`, which now only gives it Turbodoo's preferences as their store. `turboframe.ui.dialogs` holds the
-  dialogs of `tui/dialogs.py`, which keeps Turbodoo's own About box and its questions about unsaved and
-  changed files. `turboframe.ui.colors` holds Options > Colors, to which `tui/colors.py` gives Turbodoo's
-  sample and preferences, and `turboframe.ui.icons` the Explorer's file marks, to which `tui/icons.py` adds
-  an Odoo addon's file types. `turboframe.git` is the git service `services/git.py` held (Turbodoo's windows
-  still offer only reading, staging, unstaging and new commits), and `turboframe.ui.diffview` the diff viewer of
-  `tui/diffview.py`, set up in `tui/git.py` with Turbodoo's preferences and its editor's colours. `turboframe.ui.app.DesktopApp` is
-  the base of `TurbodooApp` (the themes at start-up, the desktop's CSS, the bars, numbered windows, busy, dialogs
-  and the processes' end). `turboframe.lsp` holds the position, snippet and hover helpers of `core/lsp.py`,
-  `turboframe.text` the glyph policy `tests/test_glyphs.py` checks, and `turboframe.process.quiet_env` the
-  environment without prompts or pagers of git, the debugger and the shell routes. `turboframe.testing` gives the unit
-  tests `wait_for`, `dialog_ready` and their isolated settings, and `turboframe.testing.terminal` the acceptance
-  tests' fixtures, sandbox, process check and checkpoints (`acceptance/support/processes.py` and `checkpoints.py`
-  are gone; `turboframe[terminal]` installs tui-test and psutil).
+- [TurboFrame](https://github.com/divengine/turboframe) v0.2.0, pinned to its tag's commit
+  `5a9e869555f9147a7cba1f4125d4e66f2475769a`, with its `lsp` extra (pygls, the range Turbodoo already had):
+  GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer does not watch folders.
+  - The process lifecycle: `turboframe.process` starts, tracks, runs (`communicate`: the shell routes) and stops
+    the processes Turbodoo starts (git, the language server, the debugger, the shell routes), with
+    `quiet_env` (no prompts or pagers) and `command_line` (the debugger's shown command line).
+  - The desktop: `turboframe.ui.app.DesktopApp` is the base of `TurbodooApp` (Textual's scroll bars kept:
+    `CELL_SCROLLBARS = False`); `turboframe.ui` gives the Alt+letter fix, type to filter, the window chrome, the
+    drop-down menu bar, the status line's hints, shadows, the palettes and colours (`tui/themes.py` keeps the
+    `$turbodoo-` prefix), Options > Colors (`tui/colors.py`: Turbodoo's sample), the Explorer's file marks
+    (`tui/icons.py`: an Odoo addon's file types), the input histories (`tui/history.py`: Turbodoo's
+    preferences) and the dialogs (`tui/dialogs.py`: Turbodoo's About box).
+  - The editor and its flows: `turboframe.ui.editor` (`tui/editor.py` says Turbodoo's languages and adds QWeb
+    and SCSS), `turboframe.ui.editing` (open, save, save as, close, go to line: `tui/app.py`'s hooks),
+    `turboframe.ui.searching` (Find, Replace, Search again), `turboframe.ui.findfiles` (`tui/findfiles.py`:
+    Odoo's masks, the results along the bottom), `turboframe.ui.completion` and `turboframe.files` (reading and
+    atomic saving), `turboframe.config.JsonStore` (`services/preferences.py`, the same file).
+  - The Explorer: `turboframe.ui.explorer` (`tui/explorer.py`: Python files unfold into Odoo models, fields and
+    methods, addons are marked; `tui/explorer_ops.py`: Add model and Add fields in its local menu).
+  - Git: `turboframe.git` and `turboframe.ui.git` (`tui/git.py`: `GIT_FEATURES = frozenset()`, so only reading,
+    staging, unstaging and new commits are offered), the diff viewer `turboframe.ui.diffview` (Turbodoo's
+    preferences and editor colours).
+  - The language server: `turboframe.lsp` (positions, snippets, hovers), `turboframe.lsp.session`
+    (`services/lsp.py`: Turbodoo's session, its Python setup and Odoo source tree, basedpyright found in the
+    developer's environment, the Odoo idioms left out) and `turboframe.ui.lsp` (`tui/lsp.py`: Options > Python
+    and Odoo, Odoo's references before the server's).
+  - The debugger's list windows: `turboframe.ui.debugwindows` (`tui/debug.py` keeps the DAP session's IDE side).
+  - Tests: `turboframe.text` (the glyph policy), `turboframe.testing` (`wait_for`, `dialog_ready`, isolated
+    settings) and `turboframe.testing.terminal` (the acceptance fixtures, sandbox, process check and
+    checkpoints; `turboframe[terminal]` installs tui-test and psutil).
 - [Textual](https://github.com/Textualize/textual): MIT.
 - [textual-vision](https://github.com/karellen/textual-vision) 0.0.1:
   Apache-2.0, pinned exactly.

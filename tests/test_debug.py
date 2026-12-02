@@ -233,3 +233,20 @@ def test_the_database_server_is_reported_from_odoo_s_sources_and_unknown_is_unve
         assert server({"PGHOST": host}).state == "local", host
     for host in ("127.attacker.example", "127.0.0.1.nip.io", "db.example.com", "10.0.0.5", "localhost,10.0.0.5"):
         assert server({"PGHOST": host}).state == "remote", host
+
+
+async def test_the_call_stack_before_a_session_says_the_program_is_not_running(tmp_path: Path):
+    from helpers import screen_text
+    from turbodoo.tui.app import TurbodooApp
+    from turbodoo.tui.debug import CM_CALL_STACK, CallStackWindow
+
+    program = tmp_path / "invoice.py"
+    program.write_text(PROGRAM)
+    app = TurbodooApp(program)
+    async with app.run_test(size=(150, 44)) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        app.run_command(CM_CALL_STACK)
+        await wait_for(pilot, lambda: any(isinstance(w, CallStackWindow) for w in app.windows()), what="Call stack")
+        stack = next(w for w in app.windows() if isinstance(w, CallStackWindow))
+        await wait_for(pilot, lambda: "(not running)" in screen_text(app), what="the empty text on the screen")
+        assert stack.lines == ["(not running)"]

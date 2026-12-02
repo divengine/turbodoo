@@ -31,7 +31,6 @@ blocks the interface: everything is ``asyncio``.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import shlex
@@ -107,31 +106,26 @@ class ShellAdapter(Adapter):
         if not target.instance.database:
             raise fail(target, ErrorCode.UNSUPPORTED, "a shell route needs the instance's database")
         argv = self.argv(target)
-        try:
-            process = await children.start(  # a session of its own: whatever it starts goes with it
-                *argv, group=True, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE, env=self.environment(target), cwd=str(target.root) if target.root
-                else None)
+        try:  # a session of its own: on a timeout whatever it started goes with it (killed and reaped)
+            done = await children.communicate(*argv, input=script.encode(), timeout=target.timeout, group=True,
+                                              env=self.environment(target),
+                                              cwd=str(target.root) if target.root else None)
         except OSError as error:
             raise fail(target, ErrorCode.NETWORK, f"{argv[0]} did not start ({error.strerror or error})",
                        ref=f"{self.program} not started") from None
-        try:
-            out, err = await asyncio.wait_for(process.communicate(script.encode()), target.timeout)
-        except asyncio.TimeoutError:
-            children.kill_group(process)  # its own session: whatever it started goes with it
-            await process.wait()
+        if done.timed_out:
             raise fail(target, ErrorCode.NETWORK, f"{self.program} gave no answer within {target.timeout:g} seconds",
-                       ref=f"{self.program} timeout") from None
-        stdout, stderr = out.decode(errors="replace"), err.decode(errors="replace")
+                       ref=f"{self.program} timeout")
+        out, stdout, stderr = done.out, done.text("out"), done.text("err")
         if len(out) > MAX_OUTPUT:
             raise fail(target, ErrorCode.UNEXPECTED_RESPONSE, f"{self.program} printed more than "
                        f"{MAX_OUTPUT >> 20} MiB", ref=f"{self.program} output")
         answers = [line[len(MARKER):] for line in stdout.splitlines() if line.startswith(MARKER)]
-        if process.returncode != 0 or not answers:
-            if process.returncode == 0:
+        if done.code != 0 or not answers:
+            if done.code == 0:
                 raise fail(target, ErrorCode.UNEXPECTED_RESPONSE, f"{self.program} ran, but the Odoo shell did not "
                            "answer: is it an odoo-bin, with the database?", ref=f"{self.program} no answer")
-            raise self.failure(target, process.returncode, stderr)
+            raise self.failure(target, done.code, stderr)
         try:
             answer = json.loads(answers[-1])
         except ValueError:

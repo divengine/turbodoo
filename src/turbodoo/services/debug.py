@@ -35,7 +35,7 @@ from typing import Callable
 
 from turboframe import process as children
 
-from turbodoo.core.dap import Framer, ProtocolError, command_line, encode
+from turbodoo.core.dap import Framer, ProtocolError, encode
 from turbodoo.i18n import _
 from turbodoo.services.lsp import PythonSetup
 
@@ -113,7 +113,7 @@ class Target:
     @property
     def shown(self) -> str:
         """The command line, as the user is shown it before it starts."""
-        return command_line(self.argv)
+        return children.command_line(self.argv)
 
     @property
     def title(self) -> str:

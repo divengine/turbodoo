@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 from textual_vision.constants import Command
 
-from helpers import dialog_ready, wait_for
+from helpers import dialog_ready, screen_text, wait_for
 from turbodoo.services import preferences
 from turbodoo.tui import themes
-from turbodoo.tui.app import TurbodooApp
+from turbodoo.tui.app import CM_FIND_IN_FILES, TurbodooApp
 from turbodoo.tui.dialogs import DialogScreen, InputDialog
 from turbodoo.tui.editor import theme_name
 from turbodoo.tui.findfiles import FindResultsWindow
@@ -120,7 +120,7 @@ async def test_find_in_files_lists_matches_and_goes_to_one(addon):
     app = TurbodooApp(addon)
     async with app.run_test(size=SIZE) as pilot:
         await wait_for(pilot, lambda: app.explorer() is not None, what="the desktop")
-        app.run_command(Command.USER + 7)  # Search > Find in files
+        app.run_command(CM_FIND_IN_FILES)  # Search > Find in files
         await wait_for(pilot, lambda: dialog_ready(app), what="the dialog")
         app.screen.dialog.query_input.data = "borrowed"
         await pilot.press("enter")
@@ -131,6 +131,24 @@ async def test_find_in_files_lists_matches_and_goes_to_one(addon):
         results.activate(1)
         await wait_for(pilot, lambda: app.editors(), what="the file at the match")
         assert app.editors()[0].editor.selected_text == "borrowed"
+
+
+async def test_find_in_files_says_when_a_bound_stopped_it(addon, monkeypatch):
+    """A search that reaches its bound in seconds says so (TurboFrame's bounds, Turbodoo's masks' example)."""
+    import turboframe.ui.findfiles as findfiles
+
+    monkeypatch.setattr(findfiles, "MAX_SECONDS", 0.0)
+    app = TurbodooApp(addon)
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.explorer() is not None, what="the desktop")
+        app.run_command(CM_FIND_IN_FILES)
+        await wait_for(pilot, lambda: dialog_ready(app), what="the dialog")
+        assert "*.py;*.xml" in screen_text(app)
+        app.screen.dialog.query_input.data = "borrowed"
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: any("stopped after 0 seconds" in n.message for n in app._notifications),
+                       what="the bound said")
+        await wait_for(pilot, lambda: isinstance(app.find_results_window(), FindResultsWindow), what="the results")
 
 
 async def test_options_colors_previews_cancels_and_keeps_the_choice(addon):

@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Adapted from divengine/divide, src/divide/app.py (parts: _initial_query, search_dialog, search, _replace,
-# _select_in), ecad7e0b70df57a09eba89454430cb8191ffa5a5; the desktop's base (themes at start-up, CSS, bars,
-# windows' numbers, busy, dialogs, processes) is TurboFrame's turboframe.ui.app.DesktopApp;
-# changes: Turbodoo's desktop (Explorer, editors, Outline, results), commands, safety prompts and atomic saves;
-# the Python debugger of turbodoo.tui.debug; File > New Odoo module (turbodoo.tui.scaffold); Add model and Add
-# fields (turbodoo.tui.rad); Window > Odoo models (turbodoo.tui.models); the Instances menu
-# (turbodoo.tui.workspace, turbodoo.tui.connections, turbodoo.tui.instances); no Div, PHP, web or MCP features.
+# The desktop's base (themes at start-up, CSS, bars, windows' numbers, busy, dialogs, processes) is TurboFrame's
+# turboframe.ui.app.DesktopApp; the editors' flows (open, save, save as, close, go to line) its
+# turboframe.ui.editing.EditorMixin, and Find, Replace and Search again its turboframe.ui.searching.SearchMixin.
 """The Turbodoo desktop: open a folder of Odoo addons, explore it, edit and save its Python files.
 
 Keys (also shown in the menus and the status line):
@@ -45,17 +41,15 @@ through ``run_command``. While a dialog is open it owns the keyboard.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Container
-from textual.widgets.text_area import Selection
 from textual.events import DescendantFocus
 from textual.geometry import Region
-from textual.widgets import DirectoryTree, Static
+from textual.widgets import Static
 from textual_vision.constants import Command, WindowFlag
 from textual_vision.events import CommandMessage
 from textual_vision.frame import Frame
@@ -64,10 +58,10 @@ from textual_vision.status_line import StatusDef, StatusItem
 from textual_vision.window import Window
 from turboframe import i18n as turboframe_i18n
 from turboframe import process as children
-from turboframe.search import SearchError, SearchOptions, compile_pattern, expand, find, find_wrapping
-from turboframe.search import replace_all
 from turboframe.ui.app import DesktopApp
 from turboframe.ui.desktop import DropMenuBar, HintStatusLine
+from turboframe.ui.editing import CM_GOTO_LINE, EDITOR_COMMANDS, EditorMixin
+from turboframe.ui.searching import CM_FIND, CM_REPLACE, CM_SEARCH_AGAIN, SEARCH_COMMANDS, SearchMixin
 from turboframe.ui.windows import LocationsWindow
 
 from turbodoo.core.about import about_lines
@@ -75,23 +69,10 @@ from turbodoo.core.pysymbols import Symbol
 from turbodoo.i18n import _
 from turbodoo.services import preferences
 from turbodoo.services.about import about
-from turbodoo.services.files import ChangedOnDisk, FileProblem, read_source, write_source
 from turbodoo.tui import icons as icons_mod
 from turbodoo.tui import themes  # noqa: F401 (Turbodoo's token kinds and $turbodoo- roles, registered on import)
 from turbodoo.tui.colors import ColorsMixin
-from turbodoo.tui.dialogs import (
-    CM_CHANGE_ALL,
-    FileDialog,
-    GotoLineDialog,
-    MessageBox,
-    SearchDialog,
-    about_box,
-    information,
-    overwrite_changed,
-    replace_prompt,
-    save_changes,
-    shown_path,
-)
+from turbodoo.tui.dialogs import FileDialog, about_box, information, shown_path
 from turbodoo.tui.editor import EditorWindow
 from turbodoo.tui.explorer import ExplorerWindow
 from turbodoo.tui.explorer_ops import ExplorerMixin
@@ -128,18 +109,7 @@ from turbodoo.tui.lsp import (
     LSP_COMMANDS,
     LspMixin,
 )
-from turbodoo.tui.git import (
-    CM_GIT_CHANGES,
-    CM_GIT_COMMIT,
-    CM_GIT_DIFF_FILE,
-    CM_GIT_FILE_HISTORY,
-    CM_GIT_HISTORY,
-    GIT_COMMANDS,
-    DiffWindow,
-    GitLogWindow,
-    GitMixin,
-    _GitWindow,
-)
+from turbodoo.tui.git import GIT_COMMANDS, DiffWindow, GitLogWindow, GitMixin, _GitWindow
 from turbodoo.tui.models import CM_MODELS, ModelsMixin, ModelsWindow
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
@@ -148,15 +118,15 @@ from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMi
 from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
 from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
 
-(CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND, CM_REPLACE, CM_FIND_AGAIN, CM_FIND_IN_FILES, CM_GOTO_LINE,
- CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL, CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n
-                                                                              for n in range(1, 16))
+(CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND_IN_FILES, CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL,
+ CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n for n in range(1, 12))
+# Find, Replace, Search again and Go to line are TurboFrame's (turboframe.ui.searching, turboframe.ui.editing)
 
 # The names key bindings use, and the commands they post.
 COMMANDS: dict[str, int] = {
     "QUIT": Command.QUIT, "CLOSE": Command.CLOSE, "ABOUT": CM_ABOUT, "WELCOME": CM_WELCOME,
     "OPEN_FOLDER": CM_OPEN_FOLDER, "OPEN": Command.OPEN, "OPEN_FILE": Command.OPEN, "SAVE": Command.SAVE,
-    "FIND": CM_FIND, "REPLACE": CM_REPLACE, "FIND_AGAIN": CM_FIND_AGAIN, "FIND_IN_FILES": CM_FIND_IN_FILES,
+    "FIND": CM_FIND, "REPLACE": CM_REPLACE, "FIND_AGAIN": CM_SEARCH_AGAIN, "FIND_IN_FILES": CM_FIND_IN_FILES,
     "GOTO_LINE": CM_GOTO_LINE, "EXPLORER": CM_EXPLORER, "OUTLINE": CM_OUTLINE, "NEXT": Command.NEXT,
     "PREV": Command.PREV, "ZOOM": Command.ZOOM, "DEFINITION": CM_LSP_DEFINITION, "REFERENCES": CM_LSP_REFERENCES,
     "HOVER": CM_LSP_HOVER, "BACK": CM_LSP_BACK, "RUN": CM_RUN, "STEP_INTO": CM_STEP_INTO, "STEP_OVER": CM_STEP_OVER,
@@ -201,10 +171,14 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  RadMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, DesktopApp):
+                  RadMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, EditorMixin, SearchMixin,
+                  DesktopApp):
     TITLE = "Turbodoo"
     # DesktopApp (TurboFrame) gives the desktop's CSS, Alt+1..9, the themes' start-up from the preferences
     # (colors_store: turbodoo.tui.colors.ColorsMixin), the bars, busy, run_dialog and the processes' lifecycle
+    CELL_SCROLLBARS = False  # Textual's own scroll bars, as Turbodoo has always drawn them
+    # EditorMixin (TurboFrame): open, save, save as, close and go to line; SearchMixin: Find, Replace, Search again
+    EDITOR_WINDOW = EditorWindow
 
     BINDINGS = [
         # Plain bindings where a focused view has its own use of the key (F2 renames in the Explorer,
@@ -246,10 +220,6 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self.icons = saved.get("icons") if saved.get("icons") in icons_mod.MODES else icons_mod.PLAIN
         self.start_path = path
         self.folder: Path | None = None
-        self.search_text = ""
-        self.search_replacement = ""
-        self.search_options = SearchOptions()
-        self.last_search = "find"
         self.editor_layout = "stack"  # stack (the default), tile or cascade: Window > Tile, Cascade
         self._outline_timer = None
         self._lsp_init(python)
@@ -287,7 +257,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             SubMenu(_("~S~earch"),
                     MenuItem(_("~F~ind..."), CM_FIND, "Ctrl+F"),
                     MenuItem(_("~R~eplace..."), CM_REPLACE, "Ctrl+R"),
-                    MenuItem(_("~S~earch again"), CM_FIND_AGAIN, "Ctrl+L"),
+                    MenuItem(_("~S~earch again"), CM_SEARCH_AGAIN, "Ctrl+L"),
                     MenuItem(_("Fin~d~ in files..."), CM_FIND_IN_FILES, "Shift+F2"),
                     Separator(),
                     MenuItem(_("~G~o to line number..."), CM_GOTO_LINE, "Ctrl+G"),
@@ -314,13 +284,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("Call stac~k~"), CM_CALL_STACK, "Ctrl+F3"),
                     MenuItem(_("~V~ariables"), CM_VARIABLES),
                     MenuItem(_("Output"), CM_OUTPUT)),
-            SubMenu(_("~G~it"),
-                    MenuItem(_("~C~hanges"), CM_GIT_CHANGES),
-                    MenuItem(_("C~o~mmit..."), CM_GIT_COMMIT),
-                    MenuItem(_("~H~istory"), CM_GIT_HISTORY),
-                    Separator(),
-                    MenuItem(_("~D~iff of the file"), CM_GIT_DIFF_FILE),
-                    MenuItem(_("File h~i~story"), CM_GIT_FILE_HISTORY)),
+            SubMenu(_("~G~it"), *self.git_menu_items()),  # TurboFrame's, narrowed by GIT_FEATURES
             SubMenu(_("~I~nstances"),
                     MenuItem(_("~W~orkspace..."), CM_WORKSPACE),
                     MenuItem(_("~M~anage connections..."), CM_CONNECTIONS),
@@ -389,7 +353,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         elif isinstance(active, OutlineWindow):
             status.set_hint(OutlineWindow.HINT)
         elif isinstance(active, (LocationsWindow, CallStackWindow, VariablesWindow)) and getattr(active, "HINT", None):
-            status.set_hint(self.debug_hint() or type(active).HINT)
+            status.set_hint(self.debug_hint() or active.HINT)
         elif isinstance(active, (_GitWindow, DiffWindow, ModelsWindow, InstanceWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
@@ -412,11 +376,10 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         """The desktop's windows, in the order they were mounted (DesktopApp's are bottom to top)."""
         return list(self.desktop.query(Window)) if self.desktop is not None else []
 
-    def editors(self) -> list[EditorWindow]:
-        return [w for w in self.windows() if isinstance(w, EditorWindow)]
-
     def explorer(self) -> ExplorerWindow | None:
         return next((w for w in self.windows() if isinstance(w, ExplorerWindow)), None)
+
+    explorer_window = explorer  # the name TurboFrame's editor flows look for (a save refreshes its members)
 
     def outline(self) -> OutlineWindow | None:
         return next((w for w in self.windows() if isinstance(w, OutlineWindow)), None)
@@ -429,6 +392,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         return current if isinstance(current, Window) else None
 
     def active_editor(self) -> EditorWindow | None:
+        """The active editor; with the Outline active, the editor it shows."""
         window = self.active_window()
         if isinstance(window, EditorWindow):
             return window
@@ -437,9 +401,6 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             return outline.source
         editors = self.editors()
         return editors[-1] if editors else None
-
-    def editor_for(self, path: Path) -> EditorWindow | None:
-        return next((w for w in self.editors() if w.path == path), None)
 
     def open_text(self, path: Path) -> str | None:
         """The text of ``path`` in its editor, unsaved changes included (the Explorer's symbols)."""
@@ -563,42 +524,6 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self.layout_windows()
         return window
 
-    def goto_location(self, path: Path | None, start: int, end: int | None = None) -> None:
-        if path is not None:
-            self._goto_location(path, start, end)
-
-    @work(group="open")
-    async def _goto_location(self, path: Path, start: int, end: int | None) -> None:
-        window = await self.open_file(path)
-        if window is not None:
-            self.select_in_lf(window, start, end)
-
-    def select_in_lf(self, window: EditorWindow, start: int, end: int | None = None) -> None:
-        """``select_in`` for offsets counted in the text with ``\n`` newlines (Find in files reads files so):
-        a file with ``\r\n`` newlines counts one more character per line in the editor."""
-        text = window.editor.text.replace("\r\n", "\n").replace("\r", "\n")
-
-        def location(offset: int) -> tuple[int, int]:
-            offset = max(0, min(offset, len(text)))
-            row = text.count("\n", 0, offset)
-            return row, offset - (text.rfind("\n", 0, offset) + 1)
-
-        self.raise_window(window)
-        editor = window.editor
-        editor.selection = Selection(location(start), location(end if end is not None else start))
-        editor.call_after_refresh(editor.reveal_cursor)
-        editor.focus()
-
-    def select_in(self, window: EditorWindow, start: int, end: int | None = None) -> None:
-        """Raise ``window`` and select [start, end) in it (offsets into its text)."""
-        self.raise_window(window)
-        editor = window.editor
-        doc = editor.document
-        editor.selection = Selection(doc.get_location_from_index(start),
-                                     doc.get_location_from_index(end if end is not None else start))
-        editor.call_after_refresh(editor.reveal_cursor)
-        editor.focus()
-
     def on_descendant_focus(self, event: DescendantFocus) -> None:
         """A window became active: the frames, the status line and the Outline follow."""
         self._sync_frames()
@@ -606,8 +531,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
     # ------------------------------------------------------------ the editor's events
     def editor_changed(self, window: EditorWindow) -> None:
         """Typing: the Outline, the Explorer's symbols and Git's gutter marks are redone once the keys stop."""
-        self.git_editor_changed(window.editor)
-        self.lsp_changed(window)
+        super().editor_changed(window)  # GitMixin: the gutter marks again; LspMixin: the server hears of it
         self._stop_outline_timer()
         self._outline_timer = self.set_timer(REDO_AFTER, lambda: self._redo_symbols(window))
 
@@ -632,8 +556,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             self.notify(_("The symbols could not be updated: {error}").format(error=exc), severity="warning")
 
     def cursor_moved(self, window: EditorWindow) -> None:
-        if window.editor.diagnostics:
-            self.update_status()  # the problem under the cursor, if any
+        super().cursor_moved(window)  # LspMixin: the problem under the cursor, if any, on the status line
         outline = self.outline()
         if outline is not None and outline.source is window and outline.text == window.editor.text:
             outline.follow_cursor(window.editor.cursor_location[0])
@@ -643,22 +566,11 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         window.editor.go_to(symbol.row, symbol.column, len(symbol.name))
         window.editor.focus()
 
-    def on_directory_tree_file_selected(self, message: DirectoryTree.FileSelected) -> None:
-        message.stop()
-        self.run_command(Command.OPEN, message.path)
-
-    def on_explorer_tree_member_selected(self, message) -> None:
-        message.stop()
-        self.open_at(message.path, message.symbol)
-
     @work(group="open")
     async def open_at(self, path: Path, symbol: Symbol) -> None:
         window = await self.open_file(path)
         if window is not None:
             self.go_to_symbol(window, symbol)
-
-    def request_close(self, window: Window) -> None:
-        self.run_command(Command.CLOSE, window)
 
     # ------------------------------------------------------------ files
     async def open_folder(self, path: Path) -> bool:
@@ -694,213 +606,31 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             self.show_explorer()
         return True
 
-    async def open_file(self, path: Path) -> EditorWindow | None:
-        path = path.resolve()
-        window = self.editor_for(path)
-        if window is None:
-            try:
-                source = read_source(path)
-            except FileProblem as exc:
-                await self.run_dialog(information(_("Open File"), str(exc)))
-                return None
-            window = EditorWindow(source, root=self.folder, number=self.free_number())
-            self.insert_window(window)
-            self.layout_windows()
-            self.refresh_git_state()  # its gutter marks
-            self.lsp_changed(window)  # the language server learns of it (and starts with the first one)
-            self.refresh_debug_marks()  # its breakpoints (and the debugger's bar, when it stopped there)
-            outline = self.outline()
-            if outline is not None:
-                outline.load(window)
-        self.raise_window(window)
-        self.call_after_refresh(window.editor.focus)
-        return window
+    # ------------------------------------------------------------ the editors' hooks (EditorMixin)
+    def place_editor(self, window: EditorWindow) -> None:
+        self.insert_window(window)
+        self.layout_windows()
 
-    async def save(self, window: EditorWindow, path: Path | None = None) -> bool:
-        """Write the editor's text. Asks before overwriting a file another program changed."""
-        target = path or window.path
-        new_place = target != window.path
-        text = window.editor.text
-        try:
-            try:
-                source = write_source(target, text, expected=None if new_place else window.stamp,
-                                      overwrite=new_place)
-            except ChangedOnDisk:
-                if await self.run_dialog(overwrite_changed(target.name)) != Command.YES:
-                    return False
-                source = write_source(target, text, expected=window.stamp, overwrite=True)
-        except FileProblem as exc:
-            await self.run_dialog(information(_("Save"), str(exc)))
-            return False
-        window.saved(source)
-        self.lsp_saved(window.path)
-        explorer = self.explorer()
-        if explorer is not None:
-            explorer.explorer_tree.refresh_members(target)
-            if new_place:
-                await explorer.explorer_tree.reveal(target)
-        self.notify(_("Saved {name}").format(name=window.display_name), timeout=2)
-        self.update_status()
-        self.refresh_git_state()  # the Explorer's marks, the border, the gutter (in the background)
-        for view in self.git_windows():
-            view.reload()
-        return True
-
-    async def save_as(self, window: EditorWindow) -> bool:
-        dialog = FileDialog(_("Save File As"), window.path.parent, name=window.path.name, ok_label=_("~S~ave"))
-        if await self.run_dialog(dialog) != Command.OK or dialog.chosen is None:
-            return False
-        target = dialog.chosen
-        if target != window.path and target.exists():
-            box = MessageBox(_("Save As"), _("{name} exists. Replace it?").format(name=target.name),
-                             [(_("~Y~es"), Command.YES, "yes"), (_("~N~o"), Command.NO, "no")])
-            if await self.run_dialog(box) != Command.YES:
-                return False
-        if self.editor_for(target) not in (None, window):
-            await self.run_dialog(information(_("Save As"), _("{name} is open in another window").format(
-                name=target.name)))
-            return False
-        return await self.save(window, target)
-
-    def discard_editor(self, window: EditorWindow) -> None:
-        """Close ``window`` without asking (its file was deleted or replaced, and it held no changes)."""
+    def after_open(self, window: EditorWindow) -> None:
+        super().after_open(window)  # LspMixin: the language server learns of it (and starts with the first one)
+        self.refresh_debug_marks()  # its breakpoints (and the debugger's bar, when it stopped there)
         outline = self.outline()
-        window.close()
-        self.lsp_closed(window.path)
+        if outline is not None:
+            outline.load(window)
+
+    def after_close(self, window: EditorWindow) -> None:
+        super().after_close(window)  # LspMixin: the server forgets it
+        outline = self.outline()
         if outline is not None and outline.source is window:
             rest = [w for w in self.editors() if w is not window]
             outline.load(rest[-1] if rest else None)
         self.call_after_refresh(self.layout_windows)
 
-    async def close_editor(self, window: EditorWindow) -> bool:
-        """Close ``window``; with unsaved changes, ask first. False when the user kept it open."""
-        if window.dirty:
-            self.raise_window(window)
-            answer = await self.run_dialog(save_changes(window.display_name))
-            if answer == Command.CANCEL:
-                return False
-            if answer == Command.YES and not await self.save(window):
-                return False
-        self.discard_editor(window)
-        return True
-
     async def close_window(self, window: Window) -> bool:
-        if isinstance(window, EditorWindow):
-            return await self.close_editor(window)
-        window.close()
-        self.call_after_refresh(self.layout_windows)
-        return True
-
-    # ------------------------------------------------------------ search
-    def _initial_query(self, editor) -> str:
-        selected = editor.selected_text
-        if selected and "\n" not in selected:
-            return selected
-        row, col = editor.cursor_location
-        for m in re.finditer(r"\w+", editor.document.get_line(row)):
-            if m.start() <= col <= m.end():
-                return m.group()
-        return self.search_text
-
-    async def search_dialog(self, window: EditorWindow, *, replace: bool) -> None:
-        dialog = SearchDialog(replace=replace, query=self._initial_query(window.editor),
-                              replacement=self.search_replacement, options=self.search_options)
-        result = await self.run_dialog(dialog)
-        if result not in (Command.OK, CM_CHANGE_ALL):
-            return
-        self.search_text, self.search_options = dialog.search_text, dialog.options
-        if replace:
-            self.search_replacement = dialog.replacement
-        self.last_search = "replace" if replace else "find"
-        await self.search(window, first=True, change_all=result == CM_CHANGE_ALL)
-
-    def _select(self, editor, start: int, end: int) -> None:
-        doc = editor.document
-        editor.selection = Selection(doc.get_location_from_index(start), doc.get_location_from_index(end))
-        editor.call_after_refresh(editor.reveal_cursor)
-
-    async def search(self, window: EditorWindow, *, first: bool, change_all: bool = False) -> None:
-        """Run the stored find / replace from the cursor (or the scope edge on the first run)."""
-        editor, opts = window.editor, self.search_options
-        try:
-            pattern = compile_pattern(self.search_text, opts)
-        except SearchError as exc:
-            await self.run_dialog(information(_("Find"), str(exc)))
-            return
-        doc, text = editor.document, editor.text
-        if first and opts.entire_scope:
-            pos = len(text) if opts.backward else 0
-        else:
-            sel_start, sel_end = sorted((editor.selection.start, editor.selection.end))
-            pos = doc.get_index_from_location(sel_start if opts.backward else sel_end)
-        wrapped = False
-        try:
-            if self.last_search == "replace":
-                count, found = await self._replace(editor, pattern, pos, change_all)
-            else:
-                m, wrapped = find_wrapping(text, pattern, pos, backward=opts.backward)
-                found, count = m is not None, 0
-                if m:
-                    self._select(editor, m.start(), m.end())
-        except SearchError as exc:
-            await self.run_dialog(information(_("Find"), str(exc)))
-            return
-        self.raise_window(window)
-        editor.focus()
-        if not found:
-            await self.run_dialog(information(_("Find"), _("Search string not found: {text}").format(
-                text=self.search_text)))
-        elif count > 1:
-            self.notify(_("{count} occurrences replaced").format(count=count), timeout=2)
-        elif wrapped:
-            self.notify(_("Search wrapped around"), timeout=2)
-
-    async def _replace(self, editor, pattern: re.Pattern[str], pos: int, change_all: bool) -> tuple[int, bool]:
-        """Replace one occurrence, or all of them with ``change_all``. Returns (replaced, found)."""
-        opts, repl, doc = self.search_options, self.search_replacement, editor.document
-        loc = doc.get_location_from_index
-        if change_all and not opts.prompt:
-            # One edit, so a single undo restores everything.
-            text = editor.text
-            if opts.backward:
-                new, count = replace_all(text[:pos], pattern, repl, opts)
-                if count:
-                    editor.replace(new, (0, 0), loc(pos), maintain_selection_offset=False)
-            else:
-                new, count = replace_all(text, pattern, repl, opts, start=pos)
-                if count:
-                    editor.replace(new[pos:], loc(pos), doc.end, maintain_selection_offset=False)
-            return count, count > 0
-        count, found, ask = 0, False, opts.prompt
-        while (m := find(editor.text, pattern, pos, backward=opts.backward)) is not None:
-            found = True
-            self._select(editor, m.start(), m.end())
-            if ask:
-                answer = await self.run_dialog(replace_prompt())
-                if answer == Command.CANCEL:
-                    break
-                if answer == CM_CHANGE_ALL:
-                    ask, change_all = False, True
-                elif answer == Command.NO:
-                    pos = m.start() if opts.backward else m.end()
-                    if change_all:
-                        continue
-                    break
-            new = expand(m, repl, opts)
-            result = editor.replace(new, loc(m.start()), loc(m.end()), maintain_selection_offset=False)
-            editor.selection = Selection(loc(m.start()), result.end_location)
-            count += 1
-            pos = m.start() if opts.backward else m.start() + len(new)
-            if not change_all:
-                break
-        return count, found
-
-    async def goto_line(self, window: EditorWindow) -> None:
-        dialog = GotoLineDialog(window.editor.cursor_location[0] + 1)
-        if await self.run_dialog(dialog) == Command.OK and dialog.line is not None:
-            window.editor.go_to(dialog.line - 1)
-            self.raise_window(window)
-            window.editor.focus()
+        closed = await super().close_window(window)
+        if closed:
+            self.call_after_refresh(self.layout_windows)
+        return closed
 
     # ------------------------------------------------------------ commands
     def action_command(self, name: str) -> None:
@@ -926,20 +656,15 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                              {Command.CUT: "cut", Command.COPY: "copy", Command.PASTE: "paste"}[command])
             return
         if command == Command.QUIT:
-            for each in self.editors():
-                if not await self.close_editor(each):
-                    return
+            if not await self.close_all():
+                return
             self.exiting = True  # nothing starts a server again (a document change on its way)
-            await self.lsp_stop()
+            await self.lsp_shutdown()
             await self.debug_quit()
             self.exit(0)
         elif command == Command.MENU:
             if isinstance(self.menu_bar, DropMenuBar):
                 self.menu_bar.open_first()
-        elif command == Command.CLOSE:
-            target = info if isinstance(info, Window) else window
-            if target is not None:
-                await self.close_window(target)
         elif command == Command.CLOSE_ALL:
             for each in list(self.windows()):
                 if not await self.close_window(each):
@@ -1018,27 +743,12 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         elif command in (Command.TILE, Command.CASCADE):
             self.editor_layout = "tile" if command == Command.TILE else "cascade"
             self.layout_windows()
+        elif command in EDITOR_COMMANDS:  # Close, Save, Save as, Save all, Go to line (TurboFrame's)
+            await self.editor_command(command, info)
+        elif command in SEARCH_COMMANDS:  # Find, Replace, Search again (TurboFrame's)
+            await self.search_command(command)
         elif editor is None:
             return  # the rest needs an editor
-        elif command == Command.SAVE:
-            await self.save(editor)
-        elif command == Command.SAVE_AS:
-            await self.save_as(editor)
-        elif command == Command.SAVE_ALL:
-            for each in self.editors():
-                if each.dirty and not await self.save(each):
-                    return
-        elif command == CM_FIND:
-            await self.search_dialog(editor, replace=False)
-        elif command == CM_REPLACE:
-            await self.search_dialog(editor, replace=True)
-        elif command == CM_FIND_AGAIN:
-            if not self.search_text:
-                await self.search_dialog(editor, replace=False)
-            else:
-                await self.search(editor, first=False)
-        elif command == CM_GOTO_LINE:
-            await self.goto_line(editor)
         elif command == Command.UNDO:
             editor.editor.action_undo()
         elif command == Command.REDO:

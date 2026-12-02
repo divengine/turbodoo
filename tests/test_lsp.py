@@ -19,7 +19,7 @@ from helpers import wait_for
 from turboframe.lsp import clean_hover, from_snippet, to_offset, to_position
 from turbodoo.services import lsp
 from turbodoo.services.lsp import PythonSetup, odoo_tree
-from turbodoo.tui.lsp import ProblemsWindow, ReferencesWindow, completion_result, signature_layout, split_paths
+from turbodoo.tui.lsp import ProblemsWindow, ReferencesWindow, split_paths
 
 FIELDS = 'class Char:\n    """A field of text."""\n\n    def __init__(self, string=None, required=False):\n' \
          '        self.string = string\n'
@@ -96,24 +96,6 @@ def test_the_setup_checks_its_folders_and_builds_odoo_addons(odoo: PythonSetup, 
     assert analysis["diagnosticSeverityOverrides"]["reportAttributeAccessIssue"] == "none"
     assert lsp.section_of(settings, "basedpyright.analysis") is analysis or SERVER and SERVER[0].name == "pyright"
     assert split_paths(f"/a; /b ;{tmp_path}") == (Path("/a"), Path("/b"), tmp_path)
-
-
-def test_completions_and_signatures_as_the_editor_shows_them():
-    text = "fields.Ch"
-    items = [types.CompletionItem("Char", kind=types.CompletionItemKind.Class),
-             types.CompletionItem("Float", kind=types.CompletionItemKind.Class),
-             types.CompletionItem("search", insert_text="search(${1:domain})", sort_text="a",
-                                  insert_text_format=types.InsertTextFormat.Snippet)]
-    result = completion_result(text, len(text), "Ch", items)
-    assert [c.label for c in result.items] == ["Char"] and result.start == len("fields.")
-    assert result.items[0].detail == "class"
-    help_ = types.SignatureHelp([types.SignatureInformation(
-        "(string: str,\n    required: bool = False) -> Char",
-        parameters=[types.ParameterInformation((1, 12)), types.ParameterInformation((18, 40))])],
-        active_signature=0, active_parameter=1)
-    lines, mark = signature_layout(help_, 60)
-    assert lines[0] == "(string: str, required: bool = False) -> Char"
-    assert lines[0][mark[1]:mark[2]] == "required: bool = False"
 
 
 # ------------------------------------------------------------------ with the server

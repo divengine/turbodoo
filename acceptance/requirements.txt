@@ -4,4 +4,4 @@
 # Proof of concept: pinned exactly until the design is reviewed.
 # TurboFrame's acceptance plugin (turboframe.testing.terminal) and its tools: tui-test 0.1.1, the real terminal
 # (Microsoft, MIT; native engine in the wheel, no Node), and psutil, the processes a test left behind.
-turboframe[terminal] @ git+https://github.com/divengine/turboframe@2d2de2b238cf8aef86d1916744111862aa737d70
+turboframe[terminal] @ git+https://github.com/divengine/turboframe@5a9e869555f9147a7cba1f4125d4e66f2475769a

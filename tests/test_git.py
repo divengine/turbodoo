@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import dialog_ready, wait_for
+from helpers import dialog_ready, screen_text, wait_for
 from turbodoo.services import git
 from turbodoo.tui.app import TurbodooApp
 from turbodoo.tui.dialogs import DialogScreen
@@ -42,20 +42,52 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def test_turbodoos_windows_offer_no_destructive_or_remote_operation():
-    """The service (TurboFrame's) can discard, switch, merge, stash, amend and talk to a remote; Turbodoo's
-    interface calls none of them: it reads, stages, unstages and makes new commits only."""
-    import re
+async def test_turbodoos_git_offers_no_destructive_or_remote_operation(repo):
+    """TurboFrame's Git menu can discard, amend, stash, merge, switch, blame and talk to a remote; Turbodoo
+    offers none of it (GIT_FEATURES is empty): not in the menu, not in the windows' local menus, not by their
+    keys, not in the commit dialog, not by a command sent by hand. It reads, stages, unstages and makes new
+    commits only."""
+    from turbodoo.tui import git as ui
 
-    from helpers import SRC
+    path = repo / "library" / "models" / "book.py"
+    changed = MODEL + "    pages = fields.Integer()\n"
+    path.write_bytes(changed.encode())
+    app = TurbodooApp(path)
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        assert app.GIT_FEATURES == frozenset()
+        reading = {ui.CM_GIT_CHANGES, ui.CM_GIT_HISTORY, ui.CM_GIT_COMMIT, ui.CM_GIT_DIFF_FILE, ui.CM_GIT_FILE_HISTORY}
+        assert set(app.git_commands()) == reading
+        assert {int(i.command) for i in app.git_menu_items() if hasattr(i, "command")} == reading
+        for command in (ui.CM_GIT_BRANCHES, ui.CM_GIT_PULL, ui.CM_GIT_PUSH, ui.CM_GIT_FETCH, ui.CM_GIT_BLAME):
+            await app.git_command(command)  # sent by hand: nothing happens
+        assert not any(isinstance(w, (ui.GitBranchesWindow, ui.BlameWindow)) for w in app.windows())
 
-    offered = set()
-    for path in sorted((SRC / "tui").rglob("*.py")):
-        offered |= set(re.findall(r"\bgit\.(\w+)\(", path.read_text(encoding="utf-8")))
-    assert offered, "the interface calls the service"
-    assert not offered & {"discard", "push", "pull", "fetch", "merge", "abort_merge", "stash", "unstash",
-                          "drop_stash", "switch", "delete_branch", "create_branch"}, offered
-    assert "amend=" not in (SRC / "tui" / "git.py").read_text(encoding="utf-8")  # new commits only
+        app.run_command(ui.CM_GIT_CHANGES)
+        await wait_for(pilot, lambda: any(isinstance(w, GitChangesWindow) for w in app.windows()), what="Changes")
+        changes = next(w for w in app.windows() if isinstance(w, GitChangesWindow))
+        await wait_for(pilot, lambda: changes.change is not None, timeout=15, what="the change under the bar")
+        destructive = {ui.CM_GIT_DISCARD, ui.CM_GIT_AMEND, ui.CM_GIT_STASH, ui.CM_GIT_ABORT_MERGE, ui.CM_GIT_PULL,
+                       ui.CM_GIT_PUSH, ui.CM_GIT_FETCH, ui.CM_GIT_NEW_BRANCH, ui.CM_GIT_MERGE, ui.CM_GIT_SWITCH}
+        offered = {int(i.command) for i in app.git_menu(changes).items if hasattr(i, "command")}
+        assert offered and not offered & destructive, offered
+        changes.git_tree.focus()
+        await pilot.press("delete")  # TurboFrame's discard key: not offered
+        await pilot.press("space")  # stage: what comes after the delete, once it is done
+        await wait_for(pilot, lambda: changes.status.area("staged"), timeout=15, what="the file staged")
+        assert path.read_bytes() == changed.encode()
+
+        app.run_command(ui.CM_GIT_COMMIT)
+        await wait_for(pilot, lambda: dialog_ready(app), what="the commit dialog")
+        dialog = app.screen.dialog
+        assert isinstance(dialog, CommitDialog) and not dialog.AMEND and "Amend" not in screen_text(app)
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen), what="the dialog closed")
+
+        history = await app.open_git(GitHistoryWindow)
+        await wait_for(pilot, lambda: history.chosen_commit is not None, timeout=15, what="a commit")
+        offered = {int(i.command) for i in app.git_menu(history).items if hasattr(i, "command")}
+        assert offered and not offered & destructive, offered
 
 
 async def test_the_diff_of_a_file_in_the_editors_colours_and_side_by_side_kept(repo):

@@ -151,7 +151,7 @@ async def test_explorer_member_opens_the_file_at_the_method_then_edit_and_save(a
         await pilot.press("right")  # several classes: each unfolds on demand
         await wait_for(pilot, lambda: model.is_expanded, what="the model unfolded")
         method = next(c for c in model.children if isinstance(c.data, MemberEntry)
-                      and c.data.symbol.name == "action_borrow")
+                      and c.data.member.name == "action_borrow")
         tree.move_cursor(method)
         await pilot.press("enter")
         await wait_for(pilot, lambda: app.editors(), what="the editor")
@@ -207,6 +207,44 @@ async def test_closing_with_unsaved_changes_asks_and_cancel_keeps_the_text(addon
         await pilot.press("n")  # No: discard
         await wait_for(pilot, lambda: app.return_code is not None, what="the exit")
     assert path.read_text(encoding="utf-8") == MODEL  # nothing written
+
+
+async def test_a_file_changed_on_disk_is_not_overwritten_without_asking(addon):
+    path = addon / "library" / "models" / "library_book.py"
+    app = TurbodooApp(path)
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        window = editor_of(app)
+        window.editor.insert("# mine\n", (0, 0))
+        path.write_text(MODEL + "# theirs\n", encoding="utf-8")  # another program, meanwhile
+        os.utime(path, ns=(window.stamp.mtime_ns + 10**9, window.stamp.mtime_ns + 10**9))
+        await pilot.press("f2")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the question")
+        assert "was changed by another program" in app.screen.dialog._text
+        await pilot.press("escape")  # Cancel: the disk's version stays
+        await wait_for(pilot, lambda: not isinstance(app.screen, DialogScreen))
+        assert path.read_text(encoding="utf-8").endswith("# theirs\n") and window.dirty
+        await pilot.press("f2")
+        await wait_for(pilot, lambda: dialog_ready(app), what="the question again")
+        await pilot.press("o")  # Overwrite
+        await wait_for(pilot, lambda: not window.dirty, what="the save")
+    assert path.read_text(encoding="utf-8") == "# mine\n" + MODEL
+
+
+async def test_a_file_with_crlf_newlines_is_edited_and_saved_with_them(addon):
+    path = addon / "library" / "models" / "library_book.py"
+    path.write_bytes(MODEL.replace("\n", "\r\n").encode())
+    app = TurbodooApp(path)
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        window = editor_of(app)
+        await wait_for(pilot, lambda: window.editor.has_focus, what="the editor's focus")
+        window.editor.go_to(1)
+        await pilot.press("end", "enter", *"x = 1")
+        await pilot.press("f2")
+        await wait_for(pilot, lambda: not window.dirty, what="the save")
+    data = path.read_bytes()
+    assert b"x = 1\r\n" in data and data.count(b"\n") == data.count(b"\r\n") == MODEL.count("\n") + 1
 
 
 async def test_find_selects_the_next_match(addon):
