@@ -45,12 +45,14 @@ so none is stated here.
 
 ## Dependencies (not copied)
 
-- [TurboFrame](https://github.com/divengine/turboframe) v0.2.0, pinned to its tag's commit
-  `5a9e869555f9147a7cba1f4125d4e66f2475769a`, with its `lsp` extra (pygls, the range Turbodoo already had):
+- [TurboFrame](https://github.com/divengine/turboframe) v0.2.1, pinned to its tag's commit
+  `75dbdee3a6cb9efa5f5ff422d3665c4afc50aca2`, with its `lsp` extra (pygls, the range Turbodoo already had):
   GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer does not watch folders.
   - The process lifecycle: `turboframe.process` starts, tracks, runs (`communicate`: the shell routes) and stops
     the processes Turbodoo starts (git, the language server, the debugger, the shell routes), with
-    `quiet_env` (no prompts or pagers) and `command_line` (the debugger's shown command line).
+    `quiet_env` (no prompts or pagers), `command_line` (the debugger's shown command line) and
+    `split_arguments(strict=True)` (Run > Program and arguments and Odoo server: quotes keep spaces, on Windows
+    too, and bad quoting is shown, not guessed).
   - The desktop: `turboframe.ui.app.DesktopApp` is the base of `TurbodooApp` (Textual's scroll bars kept:
     `CELL_SCROLLBARS = False`); `turboframe.ui` gives the Alt+letter fix, type to filter, the window chrome, the
     drop-down menu bar, the status line's hints, shadows, the palettes and colours (`tui/themes.py` keeps the

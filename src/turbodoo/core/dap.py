@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Debug Adapter Protocol's wire format, and the text of a command line (standard library only).
+"""The Debug Adapter Protocol's wire format, and the place a traceback line names (standard library only).
 
 A DAP message is JSON after a ``Content-Length: N`` header and a blank line, as in the Language
 Server Protocol. ``encode`` frames one; ``Framer`` takes bytes as they arrive and hands back the
@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import json
 import re
-import shlex
-import sys
 
 _HEADER_END = b"\r\n\r\n"
 _LENGTH = re.compile(rb"content-length\s*:\s*(\d+)", re.I)
@@ -53,13 +51,6 @@ class Framer:
                 messages.append(json.loads(body))
             except ValueError as exc:
                 raise ProtocolError(f"not JSON: {body[:80]!r}") from exc
-
-
-def split_arguments(text: str) -> list[str]:
-    """Arguments typed on one line, as a shell splits them (quotes keep spaces); bad quoting is a ValueError the
-    dialog shows. Not TurboFrame's ``process.split_arguments``: that one splits bad quoting on spaces without
-    saying so, and ``core`` uses the standard library only."""
-    return shlex.split(text, posix=sys.platform != "win32")
 
 
 def traceback_place(line: str) -> tuple[str, int] | None:
