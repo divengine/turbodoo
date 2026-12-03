@@ -34,11 +34,12 @@ from textual_vision.button import Button
 from textual_vision.constants import Command
 from textual_vision.input_line import InputLine
 from textual_vision.label import Label
+from turboframe.process import split_arguments
 from turboframe.ui.debugwindows import CallStackWindow as _CallStackWindow
 from turboframe.ui.debugwindows import ListWindow, debug_css
 from turboframe.ui.windows import LocationsWindow, MessageItem, _TVWindow
 
-from turbodoo.core.dap import split_arguments, traceback_place
+from turbodoo.core.dap import traceback_place
 from turbodoo.i18n import _
 from turbodoo.services import debug as dbg
 from turbodoo.services.debug import DebugError, DebugSession, Frame, Target, Variable
@@ -189,7 +190,7 @@ class ProgramDialog(_TargetDialog):
         if cwd is not None and not cwd.is_dir():
             return self.problem(_("{path} is not a folder.").format(path=cwd))
         try:
-            args = split_arguments(self.args.data)
+            args = split_arguments(self.args.data, strict=True)  # bad quoting: a ValueError the dialog shows
         except ValueError as exc:
             return self.problem(str(exc))
         self.target = dbg.script_target(self.python, program, args, cwd)
@@ -226,7 +227,7 @@ class OdooDialog(_TargetDialog):
         if command != Command.OK:
             return True
         try:
-            args = split_arguments(self.args.data)
+            args = split_arguments(self.args.data, strict=True)  # bad quoting: a ValueError the dialog shows
             self.target = dbg.odoo_target(self.setup, self.database.data, config=self.path_of(self.config.data, self.base),
                                           args=args, cwd=self.path_of(self.cwd.data, self.base))
         except ValueError as exc:

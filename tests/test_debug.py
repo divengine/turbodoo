@@ -250,3 +250,40 @@ async def test_the_call_stack_before_a_session_says_the_program_is_not_running(t
         stack = next(w for w in app.windows() if isinstance(w, CallStackWindow))
         await wait_for(pilot, lambda: "(not running)" in screen_text(app), what="the empty text on the screen")
         assert stack.lines == ["(not running)"]
+
+
+def test_run_parameters_split_as_the_system_does_and_bad_quoting_is_refused(monkeypatch):
+    """Run > Program and arguments splits with TurboFrame's split_arguments(strict=True): quotes keep spaces and
+    do not reach the program (on Windows too, divengine/turboframe#56), and bad quoting is a ValueError the
+    dialog shows instead of a guess."""
+    from turbodoo.tui import debug as ui
+
+    for platform in ("linux", "win32"):
+        monkeypatch.setattr(sys, "platform", platform)
+        assert ui.split_arguments('--db "two words" -v', strict=True) == ["--db", "two words", "-v"], platform
+        with pytest.raises(ValueError):
+            ui.split_arguments('--db "open', strict=True)
+
+
+async def test_the_program_dialog_takes_quoted_arguments_and_refuses_bad_quoting(tmp_path: Path):
+    from helpers import dialog_ready, screen_text
+    from turbodoo.tui.app import TurbodooApp
+    from turbodoo.tui.debug import CM_PROGRAM, ProgramDialog
+
+    program = tmp_path / "invoice.py"
+    program.write_text(PROGRAM)
+    app = TurbodooApp(program, python=PythonSetup(Path(sys.executable)))
+    async with app.run_test(size=(150, 44)) as pilot:
+        await wait_for(pilot, lambda: app.editors(), what="the editor")
+        app.run_command(CM_PROGRAM)
+        await wait_for(pilot, lambda: dialog_ready(app), what="the dialog")
+        dialog = app.screen.dialog
+        assert isinstance(dialog, ProgramDialog)
+        dialog.args.data = '--db "open'
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: "quotation" in screen_text(app), what="the bad quoting said")
+        assert dialog.target is None and app.screen.dialog is dialog
+        dialog.args.data = '--db "two words"'
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: app.debug_target is not None, what="the program chosen")
+        assert app.debug_target.args == ("--db", "two words")
