@@ -23,11 +23,11 @@ classifiers = [
 ]
 # textual-vision is pre-1.0 with a single release: pinned exactly (docs/architecture/reuse-study.md, 3.1).
 # pygls (Apache-2.0) speaks the Language Server Protocol to the Python language server (#14).
-# TurboFrame (GPL-3.0-or-later, divengine): the components shared with divide, pinned to the commit of its v0.2.1
+# TurboFrame (GPL-3.0-or-later, divengine): the components shared with divide, pinned to the commit of its v0.3.0
 # tag with the lsp extra (pygls, the same range); the watch extra is not used: the explorer does not watch folders
 # (GitHub is its distribution channel).
 dependencies = ["textual[syntax]>=8.2,<9", "textual-vision==0.0.1", "pygls>=2.1,<3",
-                "turboframe[lsp] @ git+https://github.com/divengine/turboframe@75dbdee3a6cb9efa5f5ff422d3665c4afc50aca2"]
+                "turboframe[lsp] @ git+https://github.com/divengine/turboframe@8d0a3a4bb66db4bc858cf4437478d0a414a07ee3"]
 
 [project.optional-dependencies]
 # The Python language server (MIT; it brings its own Node.js runtime) and debugpy, the debugger (MIT).

@@ -45,8 +45,8 @@ so none is stated here.
 
 ## Dependencies (not copied)
 
-- [TurboFrame](https://github.com/divengine/turboframe) v0.2.1, pinned to its tag's commit
-  `75dbdee3a6cb9efa5f5ff422d3665c4afc50aca2`, with its `lsp` extra (pygls, the range Turbodoo already had):
+- [TurboFrame](https://github.com/divengine/turboframe) v0.3.0, pinned to its tag's commit
+  `8d0a3a4bb66db4bc858cf4437478d0a414a07ee3`, with its `lsp` extra (pygls, the range Turbodoo already had):
   GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer does not watch folders.
   - The process lifecycle: `turboframe.process` starts, tracks, runs (`communicate`: the shell routes) and stops
     the processes Turbodoo starts (git, the language server, the debugger, the shell routes), with
@@ -72,7 +72,10 @@ so none is stated here.
   - The language server: `turboframe.lsp` (positions, snippets, hovers), `turboframe.lsp.session`
     (`services/lsp.py`: Turbodoo's session, its Python setup and Odoo source tree, basedpyright found in the
     developer's environment, the Odoo idioms left out) and `turboframe.ui.lsp` (`tui/lsp.py`: Options > Python
-    and Odoo, Odoo's references before the server's).
+    and Odoo, Odoo's references before the server's). Since v0.3.0 (divengine/turboframe#69) a completion
+    superseded by the next key is cancelled in the server, and an explicit one (Ctrl+Space, Edit > Complete)
+    that gets no answer is asked once more, then says "<server> did not answer in time: no completion" instead
+    of showing nothing (`COMPLETION_TIMEOUT` and `COMPLETION_RETRY`, 10 s each, Turbodoo keeps the defaults).
   - The debugger's list windows: `turboframe.ui.debugwindows` (`tui/debug.py` keeps the DAP session's IDE side).
   - Tests: `turboframe.text` (the glyph policy), `turboframe.testing` (`wait_for`, `dialog_ready`, isolated
     settings) and `turboframe.testing.terminal` (the acceptance fixtures, sandbox, process check and
