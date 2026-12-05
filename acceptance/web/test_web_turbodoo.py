@@ -298,17 +298,23 @@ def test_web_003_python_completion_and_the_language_server_with_its_session(brow
         page.keyboard.type("Fields.Ch")
         until(lambda: on_screen(page, "║3  Fields.Ch"), "Fields.Ch typed on line 3", page)
         page.keyboard.press("Escape")
-        # Ctrl+Space: the list, or after TurboFrame's COMPLETION_TIMEOUT and one retry (20 s) "did not answer in
-        # time" (#69); on a busy machine basedpyright's first answers can take longer, so it is asked again, as a
-        # user would, for two minutes at most
-        end = time.monotonic() + 120
-        while not on_screen(page, "Chars"):
-            assert time.monotonic() < end, "no list after Ctrl+Space in two minutes:\n" + "\n".join(screen(page))
+        # Each Ctrl+Space must end, within TurboFrame's COMPLETION_TIMEOUT and one COMPLETION_RETRY (20 s) plus a
+        # margin (the first one also waits for the server to start: up to LspSession.start's 60 s), in the list
+        # or in "did not answer in time" (#69). Neither is the regression #69 fixed (no answer
+        # looked like nothing to complete) and fails at once: asking again never hides it. Only after the explicit
+        # message, which a busy machine's first answers from basedpyright may earn, is it asked again, as a user
+        # would, four times at most. The deterministic check of #69 is tests/test_completion_timeout.py.
+        no_answer = "did not answer in time"
+        for attempt in range(1, 5):
             page.keyboard.press("Control+Space")
-            try:
-                until(lambda: on_screen(page, "Chars"), "the list after Ctrl+Space", page, timeout=25)
-            except AssertionError:
-                page.keyboard.press("Escape")
+            until(lambda: on_screen(page, "Chars") or on_screen(page, no_answer),
+                  f"the list or {no_answer!r} after Ctrl+Space (attempt {attempt}): silence is #69's regression",
+                  page, timeout=90 if attempt == 1 else 25)
+            if on_screen(page, "Chars"):
+                break
+            until(lambda: not on_screen(page, no_answer), "the message to go", page, timeout=15)
+        else:
+            raise AssertionError(f"basedpyright did not answer four explicit requests:\n" + "\n".join(screen(page)))
         servers = [p for p in served.below() if "pyright" in " ".join(_cmdline(p)).lower()]
         assert servers, "no language server under the session"
         shot(page, evidence, "web-003-completion")
