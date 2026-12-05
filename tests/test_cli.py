@@ -31,6 +31,7 @@ def test_help(capsys):
     assert cli.main(["--help"]) == cli.EXIT_OK
     text = capsys.readouterr().out
     assert "usage: turbodoo" in text and "about" in text and "tui" in text
+    assert "--web" in text and "github.com/divengine/turbodoo/wiki" in text  # the web mode and the manual
 
 
 def test_unknown_command_is_a_usage_error(capsys):
