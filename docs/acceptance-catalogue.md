@@ -12,11 +12,13 @@ reported is in [acceptance-testing.md](acceptance-testing.md).
   - `AT-010`-`AT-029`: Odoo development: modules, models, fields, addons and models explorers;
   - `AT-030`-`AT-049`: the IDE's tools: Python intelligence, the debugger, Git, frontend files;
   - `AT-050`-`AT-069`: workspaces, connections and Odoo instances;
-  - `RT-nnn`: the real terminal: the program as installed, the keys a terminal sends, how it ends.
-- **Layer:** **J** is a user journey with Textual's Pilot; **T** is the real terminal; **J+T** is both.
+  - `RT-nnn`: the real terminal: the program as installed, the keys a terminal sends, how it ends;
+  - `WEB-nnn`: the web mode: Turbodoo served to a browser, installed and packaged.
+- **Layer:** **J** is a user journey with Textual's Pilot; **T** is the real terminal; **J+T** is both; **W**
+  is the browser (Chromium through Playwright).
 - **Expected results are observable:** on the screen, in a file, or in the processes left. A journey
   reaches its state only through keys and the command line.
-- **Every scenario** runs on Linux, on a folder of its own with settings of its own. After Turbodoo exits,
+- **Every scenario** runs on Linux (the W scenarios on Windows too), on a folder of its own with settings of its own. After Turbodoo exits,
   no process the scenario started is left.
 
 ## Start, files, editing and exit
@@ -28,6 +30,17 @@ reported is in [acceptance-testing.md](acceptance-testing.md).
 | RT-002 | T | basedpyright and debugpy; a folder with `loop.py`, which runs until stopped. | `turbodoo --python PY FOLDER/loop.py`; Ctrl+F9; Alt+X while it runs. | The program runs under debugpy and its output shows; Turbodoo exits with 0 within 15 s; no process is left: not the program, debugpy nor the language server. | **automated** |
 | RT-003 | T | Linux; basedpyright and debugpy; `loop.py`, which runs until stopped. | `turbodoo --python PY FOLDER/loop.py`; Ctrl+F9; SIGKILL turbodoo while the program, debugpy and the language server run. | Within 15 s no process of the test is left: the program, debugpy's adapter and launcher, basedpyright and its node end with it. | **automated** |
 | AT-002 | J | A folder with two files, one modified and not saved. | Alt+X; answer No; Alt+X; answer Yes. | Asked once per unsaved file; No keeps Turbodoo open; Yes writes the file. | proposed |
+
+## The web mode
+
+Each W scenario runs twice in CI on Linux and Windows: with the launcher `pip install` made (`turbodoo.exe` on
+Windows) and with the one-file executable from `packaging/turbodoo.spec`.
+
+| ID | Layer | Preconditions | Actions | Expected results | Status |
+|---|---|---|---|---|---|
+| WEB-001 | W | `views.xml` with CRLF line ends. | `turbodoo --web 127.0.0.1:PORT --res 120x40 FOLDER/views.xml`; open the printed address; F10, Escape, a click on Search, Escape, Alt+F, Escape; type `é ñ → `; Shift+End, Ctrl+C; F2; F5; type; Alt+X; No. | The token leaves the address; 120x40 cells; each menu opens and closes; the Unicode shows; the system clipboard holds the line; the saved file keeps CRLF; F5 is Zoom, not a reload (one session); Alt+X asks, No ends the session, the page says so, the file keeps what F2 saved; Ctrl+C ends the server with 0. | **automated** |
+| WEB-002 | W | A folder with `__manifest__.py`. | `turbodoo --web 127.0.0.1:PORT FOLDER`; resize the window; open a second tab; close it; Ctrl+C on the server. | The screen follows the window and the status line moves to the last row; the second tab is a second Turbodoo; closing it ends that one only; Ctrl+C ends every session, exits with 0 and leaves no process. | **automated** |
+| WEB-003 | W | basedpyright (on the PATH for the binary); `fields_demo.py` and `use.py` as AT-030. | `turbodoo --web 127.0.0.1:PORT --res 120x34 FOLDER/use.py`; click line 3; type `Fields.Ch`; Esc; Ctrl+Space (again only after "did not answer in time", four times at most); Enter; F2; Alt+X. | Each Ctrl+Space ends in the list or in "did not answer in time" within 25 s, the first within 90 s as it also waits for the server to start (neither fails: #69's regression); the list holds `Chars`, from a language server under the session; Enter writes `Fields.Char`, F2 saves it; when the session ends, its language server ends with it. | **automated** |
 
 ## Odoo development
 

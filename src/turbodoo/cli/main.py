@@ -5,6 +5,8 @@ Commands:
 
 - ``turbodoo [OPTIONS] [PATH]`` or ``turbodoo tui [OPTIONS] [PATH]``: the terminal user interface, with the
   folder (or the file, in its folder) ``PATH`` open;
+- ``turbodoo --web [HOST:]PORT [--res COLSxROWS|auto] [OPTIONS] [PATH]``: the same interface served to a web
+  browser on this machine, each tab its own Turbodoo (TurboFrame's web mode, ``turboframe.web``);
 - ``turbodoo about [--json]``: what Turbodoo is and what it runs on;
 - ``turbodoo addons [PATH] [--json] [--files]``: the Odoo addons in a folder, read without running anything;
 - ``turbodoo models [PATH] [MODEL] [--json] [--depth N] [--incoming]``: their models, from the Python source;
@@ -31,10 +33,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
+
+from turboframe import web  # the web mode; it imports neither aiohttp nor Textual until it serves
 
 from turbodoo import __version__
 from turbodoo.core.about import about_lines
@@ -94,6 +99,14 @@ def build_parser() -> argparse.ArgumentParser:
     python.add_argument("--enterprise", type=Path, metavar="DIR", help=_("the Odoo Enterprise addons folder"))
     python.add_argument("--addons", type=Path, metavar="DIR", action="append", default=[],
                         help=_("a folder of custom addons (repeat it for more)"))
+    # TurboFrame's web mode: main() hands these two to turboframe.web before this parser reads the rest
+    served = tui_cmd.add_argument_group(_("In a web browser"))
+    served.add_argument("--web", metavar="[HOST:]PORT", default=argparse.SUPPRESS,
+                        help=_("serve Turbodoo to a web browser on this address of this machine (127.0.0.1:8000 "
+                               "by default); open the address it prints. Each tab is its own Turbodoo"))
+    served.add_argument("--res", metavar="COLSxROWS|auto", default=argparse.SUPPRESS,
+                        help=_("with --web: the size of the screen in the browser, in characters (120x40), or "
+                               "auto to follow the window (the default)"))
     workspace_cli.add_parser(commands)
     instance_cli.add_parser(commands)
     return parser
@@ -169,13 +182,33 @@ def run_tui(err: TextIO, path: Path | None = None, palette: str | None = None, c
         err.write(_("turbodoo: {path}: no .turbodoo/settings.json there (turbodoo workspace init creates it)").format(
             path=workspace) + "\n")
         return EXIT_USAGE
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+    # a web session (TurboFrame's web mode) has no terminal: Textual draws through the page's
+    if not os.environ.get(web.WEB_CHILD_ENV) and not (sys.stdin.isatty() and sys.stdout.isatty()):
         err.write(_("turbodoo: the terminal user interface needs an interactive terminal") + "\n")
         return EXIT_FAILURE
     from turbodoo.tui.app import run  # imported here: Textual is loaded only for the TUI
 
     return run(path or workspace, palette=palette, colors=colors, python=setup,
                workspace=workspace.expanduser().resolve() if workspace is not None else None)
+
+
+def run_web(err: TextIO, argv: list[str], served: web.WebOptions, path: Path | None,
+            workspace: Path | None) -> int:
+    """Serve the TUI to a browser until Ctrl+C (``turboframe.web.launch``); each session is ``turbodoo ARGV``."""
+    if path is not None and not path.exists():
+        err.write(_("turbodoo: {path}: no such file or folder").format(path=path) + "\n")
+        return EXIT_USAGE
+    if workspace is not None and not (workspace / ".turbodoo" / "settings.json").is_file():
+        err.write(_("turbodoo: {path}: no .turbodoo/settings.json there (turbodoo workspace init creates it)").format(
+            path=workspace) + "\n")
+        return EXIT_USAGE
+    where = f"--web={served.url_host}:{served.port}"
+    res = [f"--res={served.res[0]}x{served.res[1]}"] if served.res else []
+    try:
+        web.launch(["turbodoo", where, *res, *argv], title="Turbodoo")
+    except SystemExit as stop:  # the web extra missing, the port taken: TurboFrame said why
+        return int(stop.code) if isinstance(stop.code, int) else EXIT_USAGE
+    return EXIT_OK
 
 
 def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: TextIO | None = None) -> int:
@@ -187,6 +220,17 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
     if argv and argv[0] not in COMMAND_NAMES and argv[0] not in ("-h", "--help", "--version") and (
             argv[0].startswith("-") or Path(argv[0]).exists()):
         argv.insert(0, "tui")  # turbodoo PATH, turbodoo --python PY PATH: the TUI's options without its name
+    served = None
+    if any(a in ("--web", "--res") or a.startswith(("--web=", "--res=")) for a in argv):
+        try:
+            served, rest = web.split_web_args(argv)
+        except web.WebUsageError as exc:
+            err.write(f"turbodoo: {exc}\n")
+            return EXIT_USAGE
+        if served is None or not rest or rest[0] != "tui":
+            err.write(_("turbodoo: --web serves the terminal user interface; it does not go with a command") + "\n")
+            return EXIT_USAGE
+        argv = rest  # read and checked here, so a mistake is said once and not in every tab
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:  # --help, --version (0) and usage errors (2)
@@ -207,6 +251,8 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
             for problem in problems:
                 err.write(f"turbodoo: {problem}\n")
             return EXIT_USAGE
+        if served is not None:
+            return run_web(err, argv, served, getattr(args, "path", None), getattr(args, "workspace", None))
         return run_tui(err, getattr(args, "path", None), getattr(args, "palette", None), getattr(args, "colors", None),
                        setup=setup, workspace=getattr(args, "workspace", None))
     except KeyboardInterrupt:

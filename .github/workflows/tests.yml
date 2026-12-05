@@ -23,7 +23,8 @@ permissions:
 
 # The policy (.github/scripts/ci_policy.py): a pull request that changes only docs/** (but what
 # the tests read) gets the documentation checks and not the test matrix; anything else gets the
-# full matrix, and the acceptance journeys and real-terminal tests (acceptance/, Linux only).
+# full matrix, the acceptance journeys and real-terminal tests (acceptance/, Linux only), and the web mode
+# in a browser, installed and packaged (acceptance/web, Linux and Windows).
 # ci-ok, which always runs, is the one check to require: it passes only on the explicit
 # results every job that applies gave.
 jobs:
@@ -198,6 +199,91 @@ jobs:
           path: ${{ runner.temp }}/terminal-evidence
           if-no-files-found: ignore
 
+  web:
+    # Turbodoo served to a browser (TurboFrame's web mode, acceptance/web: Playwright + Chromium), started by
+    # the installed launcher: on Windows turbodoo.exe, which starts Python as its child; every session is
+    # Turbodoo started again by the server.
+    name: Web mode (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Turbodoo (its installed launcher), its language server, and the acceptance tests' tools
+        run: python -m pip install ".[dev,python]" -r acceptance/requirements.txt
+
+      - name: Chromium for Playwright
+        run: python -m playwright install --with-deps chromium
+
+      - name: Turbodoo in a browser (acceptance/web)
+        env:
+          TURBODOO_ACCEPTANCE_ARTIFACTS: ${{ runner.temp }}/web-evidence
+          TURBODOO_ACCEPTANCE_STRICT: "1"
+        run: python -m pytest -v -p no:cacheprovider -rs -o faulthandler_timeout=300 acceptance/web
+
+      - name: Evidence of the failures (screens, processes)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-evidence-${{ matrix.os }}
+          path: ${{ runner.temp }}/web-evidence
+          if-no-files-found: ignore
+
+  binary:
+    # Turbodoo's one-file executable (packaging/turbodoo.spec, as the release builds it) served to a browser with
+    # the same scenarios: the page from the executable's data, and every session the executable itself.
+    name: Binary in a browser (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Turbodoo, its language server (the binary does not carry it), PyInstaller and the tests' tools
+        run: python -m pip install ".[dev,python]" pyinstaller -r acceptance/requirements.txt
+
+      - name: The executable (packaging/turbodoo.spec)
+        run: pyinstaller --noconfirm --clean --distpath "${{ runner.temp }}/dist" --workpath "${{ runner.temp }}/build" packaging/turbodoo.spec
+
+      - name: Chromium for Playwright
+        run: python -m playwright install --with-deps chromium
+
+      - name: The executable in a browser (acceptance/web)
+        env:
+          TURBODOO_ACCEPTANCE_COMMAND: ${{ runner.temp }}/dist/turbodoo${{ runner.os == 'Windows' && '.exe' || '' }}
+          TURBODOO_ACCEPTANCE_ARTIFACTS: ${{ runner.temp }}/binary-evidence
+          TURBODOO_ACCEPTANCE_STRICT: "1"
+        run: python -m pytest -v -p no:cacheprovider -rs -o faulthandler_timeout=300 acceptance/web
+
+      - name: Evidence of the failures (screens, processes)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-evidence-${{ matrix.os }}
+          path: ${{ runner.temp }}/binary-evidence
+          if-no-files-found: ignore
+
   release-note:
     name: A new version has its note
     if: github.event_name == 'pull_request'
@@ -223,7 +309,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, docs, tests, acceptance, terminal, release-note]
+    needs: [changes, docs, tests, acceptance, terminal, web, binary, release-note]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

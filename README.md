@@ -69,11 +69,13 @@ turbodoo addons ~/src/my-addons [--json]  # the addons, read without running the
 turbodoo models ~/src/odoo sale.order     # a model's fields, extensions and relations, from the source
 turbodoo workspace init|show|trust [DIR]  # a workspace's settings
 turbodoo instance info NAME               # a configured Odoo instance, read-only
+turbodoo --web 127.0.0.1:8000 ~/src/my-addons   # the same interface in a web browser on this machine
 ```
 
 F10 opens the menus; Alt+X exits. See [Getting Started](https://github.com/divengine/turbodoo/wiki/Getting-Started),
-the [Command Line](https://github.com/divengine/turbodoo/wiki/Command-Line) and the
-[Keyboard Reference](https://github.com/divengine/turbodoo/wiki/Keyboard-Reference).
+the [Command Line](https://github.com/divengine/turbodoo/wiki/Command-Line), the
+[Keyboard Reference](https://github.com/divengine/turbodoo/wiki/Keyboard-Reference) and
+[Web Mode](https://github.com/divengine/turbodoo/wiki/Web-Mode).
 
 ## Develop
 
