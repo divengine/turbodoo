@@ -65,7 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="turbodoo",
         description=_("A keyboard-first terminal workbench for Odoo development and technical operations."),
-        epilog=_("With no command, the terminal user interface starts."),
+        epilog=_("With no command, the terminal user interface starts; with --web [HOST:]PORT it is served to a "
+                 "web browser on this machine (turbodoo tui --help). The manual: "
+                 "https://github.com/divengine/turbodoo/wiki"),
     )
     parser.add_argument("--version", action="version", version=f"turbodoo {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
