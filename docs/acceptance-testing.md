@@ -23,6 +23,12 @@ to repeat them by hand before a merge or a release, and each run keeps the scree
   terminal emulator on the other side. The test sends the bytes a terminal sends and reads the screen a
   terminal shows, then checks the exit code and that every process the program started has ended.
 
+- **W, the browser** (`acceptance/web`): `turbodoo --web 127.0.0.1:PORT` started as a user would, by the
+  installed launcher or the packaged binary, and opened in Chromium through
+  [Playwright](https://playwright.dev/python/) (Microsoft, Apache-2.0) with the address it printed. The test
+  presses keys and clicks in the page, reads the screen from the page's terminal, and checks the files, the
+  sessions (each tab is Turbodoo started again by the server) and that none is left after Ctrl+C.
+
 A scenario that needs both is **J+T**: the journey keeps the detailed checks, and the terminal variant is
 a smoke test of the same path.
 
@@ -36,8 +42,9 @@ a smoke test of the same path.
 | `acceptance/support/terminal.py` | `turbodoo_command()`: what the terminal tests start (TurboFrame's `start`, `alt` and `exit_code` drive it). |
 | `acceptance/journeys/test_at_*.py` | One file per journey, named after its ID. |
 | `acceptance/terminal/test_rt_*.py` | One file per real-terminal scenario. |
+| `acceptance/web/test_web_turbodoo.py` | The browser scenarios WEB-001 to WEB-003 (adapted from divide's). |
 | `acceptance/journeys/test_support_checks.py` | The support's own checks: each must fail when what it guards is broken. |
-| `acceptance/requirements.txt` | The tools besides `.[dev,python]`: `turboframe[terminal]` at Turbodoo's pin (tui-test and psutil). |
+| `acceptance/requirements.txt` | The tools besides `.[dev,python]`: `turboframe[terminal]` at Turbodoo's pin (tui-test and psutil), and Playwright for `acceptance/web`. |
 
 `acceptance/` is not in the unit tests' `testpaths`: it runs only when it is named, so nothing runs twice.
 Each test file's docstring repeats its scenario: the ID, the preconditions, the actions and what is expected.
@@ -48,12 +55,15 @@ Each test file's docstring repeats its scenario: the ID, the preconditions, the 
 pip install -e ".[dev,python]" -r acceptance/requirements.txt
 python -m pytest -v acceptance/journeys    # the user journeys
 python -m pytest -v acceptance/terminal    # the real terminal (Linux)
+python -m playwright install chromium      # once, for the browser scenarios
+python -m pytest -v acceptance/web         # Turbodoo in a browser (Linux and Windows)
 ```
 
 `TURBODOO_ACCEPTANCE_STRICT=1` makes a scenario whose precondition is missing (basedpyright, debugpy,
 tui-test) fail instead of being skipped: CI sets it, so a missing tool never passes as a skipped test.
-`TURBODOO_ACCEPTANCE_COMMAND` names the binary the terminal tests start (a packaged binary, for a smoke
-test before a release); by default it is the `turbodoo` entry point next to the running Python.
+`TURBODOO_ACCEPTANCE_COMMAND` names the binary the terminal and web tests start (a packaged binary, for a
+smoke test before a release); by default it is the installed `turbodoo` launcher: in this Python's scripts
+folder (`Scripts\turbodoo.exe` on Windows), else next to the interpreter.
 
 ## 5. Fixtures and isolation
 
@@ -102,6 +112,10 @@ Python 3.11 and 3.12):
 
 - `acceptance`: `acceptance/journeys` on ubuntu-latest, Python 3.12;
 - `terminal`: `acceptance/terminal` on ubuntu-latest, Python 3.12;
+- `web`: `acceptance/web` on ubuntu-latest and windows-latest, Python 3.12, with the launcher `pip install`
+  made (on Windows `turbodoo.exe`, which starts Python as its child);
+- `binary`: the one-file executable built from `packaging/turbodoo.spec`, then `acceptance/web` with
+  `TURBODOO_ACCEPTANCE_COMMAND` naming it, on both systems;
 - `ci-ok`: the one check to require. `.github/scripts/ci_policy.py gate` passes only when every job that
   applies passed. A pull request that changes only documentation (`docs/`, except what the tests read)
   may skip the test jobs, and nothing else.

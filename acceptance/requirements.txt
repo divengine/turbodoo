@@ -5,3 +5,4 @@
 # TurboFrame's acceptance plugin (turboframe.testing.terminal) and its tools: tui-test 0.1.1, the real terminal
 # (Microsoft, MIT; native engine in the wheel, no Node), and psutil, the processes a test left behind.
 turboframe[terminal] @ git+https://github.com/divengine/turboframe@8d0a3a4bb66db4bc858cf4437478d0a414a07ee3
+playwright==1.65.3  # the browser scenarios (acceptance/web): Chromium driven by Playwright (Microsoft, Apache-2.0)

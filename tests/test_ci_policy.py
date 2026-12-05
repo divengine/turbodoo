@@ -124,10 +124,10 @@ def test_a_code_change_needs_every_job():
 
 
 def test_the_tested_jobs_are_the_matrix_and_the_acceptance_jobs():
-    assert policy.TESTED_JOBS == ("tests", "acceptance", "terminal")
+    assert policy.TESTED_JOBS == ("tests", "acceptance", "terminal", "web", "binary")
 
 
-@pytest.mark.parametrize("job", ["tests", "acceptance", "terminal"])
+@pytest.mark.parametrize("job", ["tests", "acceptance", "terminal", "web", "binary"])
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "missing"])
 def test_a_code_change_without_any_tested_job_fails(job, result):
     n = needs()
@@ -140,7 +140,7 @@ def test_a_code_change_without_any_tested_job_fails(job, result):
     assert policy.gate("push", n)  # main too
 
 
-@pytest.mark.parametrize("job", ["tests", "acceptance", "terminal"])
+@pytest.mark.parametrize("job", ["tests", "acceptance", "terminal", "web", "binary"])
 def test_docs_only_may_skip_each_tested_job_but_not_fail_it(job):
     for result in ("failure", "cancelled", "missing"):
         n = needs(tests="skipped", docs_only="true")
@@ -248,12 +248,12 @@ def test_the_workflow_triggers_on_every_pull_request():
 def test_ci_ok_always_runs_and_needs_every_job():
     gate = job("ci-ok")
     assert re.search(r"^    if: always\(\)\s*$", gate, re.M)
-    assert re.search(r"^    needs: \[changes, docs, tests, acceptance, terminal, release-note\]\s*$", gate, re.M)
+    assert re.search(r"^    needs: \[changes, docs, tests, acceptance, terminal, web, binary, release-note\]\s*$", gate, re.M)
     assert "ci_policy.py gate" in gate and "toJSON(needs)" in gate
     assert "continue-on-error" not in WORKFLOW
 
 
-@pytest.mark.parametrize("name", ["tests", "acceptance", "terminal"])
+@pytest.mark.parametrize("name", ["tests", "acceptance", "terminal", "web", "binary"])
 def test_only_documentation_skips_a_tested_job(name):
     tested = job(name)
     assert re.search(r"^    needs: changes\s*$", tested, re.M)
@@ -271,6 +271,18 @@ def test_the_acceptance_jobs_run_on_linux_each_its_own_folder_and_nothing_twice(
         runs = re.findall(r"python -m pytest .*$", body, re.M)
         assert len(runs) == 1 and runs[0].rstrip().endswith(folder), runs
         assert 'TURBODOO_ACCEPTANCE_STRICT: "1"' in body  # a scenario that cannot run fails, never skips
+
+
+def test_the_web_jobs_run_on_linux_and_windows_the_launcher_and_the_binary():
+    """acceptance/web, strict, on both systems: once with the installed launcher, once with the executable."""
+    for name in ("web", "binary"):
+        body = job(name)
+        assert re.search(r"^        os: \[ubuntu-latest, windows-latest\]\s*$", body, re.M), name
+        runs = re.findall(r"python -m pytest .*$", body, re.M)
+        assert len(runs) == 1 and runs[0].rstrip().endswith("acceptance/web"), runs
+        assert 'TURBODOO_ACCEPTANCE_STRICT: "1"' in body
+    assert "TURBODOO_ACCEPTANCE_COMMAND" not in job("web")
+    assert "packaging/turbodoo.spec" in job("binary") and "TURBODOO_ACCEPTANCE_COMMAND" in job("binary")
 
 
 def test_only_documentation_skips_the_matrix():

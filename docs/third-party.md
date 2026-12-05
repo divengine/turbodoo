@@ -29,7 +29,8 @@ so none is stated here.
 | `acceptance/support/__init__.py` | `acceptance/support/__init__.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's support modules. |
 | `acceptance/support/isolation.py` | `acceptance/support/isolation.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Synthetic fixtures instead of the examples; the sandbox is TurboFrame's. |
 | `acceptance/support/pilot.py` | `acceptance/support/pilot.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name. |
-| `acceptance/support/terminal.py` | `acceptance/support/terminal.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | The turbodoo command. |
+| `acceptance/support/terminal.py` | `acceptance/support/terminal.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c`, then `123da62ca5acc7ed99c7e9e0fd650757afb4fd0c` | The turbodoo command; the launcher looked for in the scripts folder first. |
+| `acceptance/web/test_web_turbodoo.py` | `acceptance/web/test_web_divide.py` | `123da62ca5acc7ed99c7e9e0fd650757afb4fd0c` | Turbodoo's command and screens; CRLF kept by a save in the browser; Python completion and its language server (WEB-003). |
 | `acceptance/journeys/test_support_checks.py` | `acceptance/journeys/test_support_checks.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Without the generator's artifact checks; Turbodoo's app. |
 | `packaging/turbodoo.spec` | `packaging/divide.spec` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's packages and grammars, pygls, and debugpy's sources (its adapter runs from the binary). |
 | `packaging/turbodoo_main.py` | `packaging/divide_main.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | The binary also runs debugpy's adapter. |
@@ -46,8 +47,9 @@ so none is stated here.
 ## Dependencies (not copied)
 
 - [TurboFrame](https://github.com/divengine/turboframe) v0.3.0, pinned to its tag's commit
-  `8d0a3a4bb66db4bc858cf4437478d0a414a07ee3`, with its `lsp` extra (pygls, the range Turbodoo already had):
-  GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer does not watch folders.
+  `8d0a3a4bb66db4bc858cf4437478d0a414a07ee3`, with its `lsp` extra (pygls, the range Turbodoo already had)
+  and its `web` extra (aiohttp, Apache-2.0): GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer
+  does not watch folders.
   - The process lifecycle: `turboframe.process` starts, tracks, runs (`communicate`: the shell routes) and stops
     the processes Turbodoo starts (git, the language server, the debugger, the shell routes), with
     `quiet_env` (no prompts or pagers), `command_line` (the debugger's shown command line) and
@@ -76,6 +78,9 @@ so none is stated here.
     superseded by the next key is cancelled in the server, and an explicit one (Ctrl+Space, Edit > Complete)
     that gets no answer is asked once more, then says "<server> did not answer in time: no completion" instead
     of showing nothing (`COMPLETION_TIMEOUT` and `COMPLETION_RETRY`, 10 s each, Turbodoo keeps the defaults).
+  - The web mode: `turboframe.web` (`cli/main.py`: `turbodoo --web [HOST:]PORT [--res COLSxROWS|auto]` reads
+    Turbodoo's own options, then hands the interface to `web.launch`; each browser tab is `turbodoo tui ...`
+    started again, with no terminal of its own). Its page carries xterm.js (MIT).
   - The debugger's list windows: `turboframe.ui.debugwindows` (`tui/debug.py` keeps the DAP session's IDE side).
   - Tests: `turboframe.text` (the glyph policy), `turboframe.testing` (`wait_for`, `dialog_ready`, isolated
     settings) and `turboframe.testing.terminal` (the acceptance fixtures, sandbox, process check and
