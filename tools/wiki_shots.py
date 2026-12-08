@@ -6,9 +6,22 @@
     .venv/bin/python tools/wiki_shots.py --out ../turbodoo.wiki/images [shot ...]
 
 Each shot drives Turbodoo with Textual's Pilot, exports an SVG and converts it to PNG with rsvg-convert.
-The demo addons are synthetic (``demo_folder``: a generated ``library`` module with more fields, and the
-frontend addons of ``tests/fixtures/addons``), made in a temporary folder: nothing of the user's is shown
-or changed. The language server shots need basedpyright (``pip install -e '.[python]'``).
+The demo addons are synthetic (``demo_folder``: a generated ``library`` module with more fields, the
+frontend addons of ``tests/fixtures/addons``; for some shots a ``library_member`` addon or a
+``turbodoo_debug_demo`` addon with a controller), made in a temporary folder under /tmp (or
+``TURBODOO_SHOTS_TMP``, such as /var/tmp), with Git commits of a demo author on fixed dates and a
+Git configuration of the run's own: nothing of the user's is shown or changed. Every picture is checked
+before it is written: one that shows the home folder, a ``~/`` path, the user's name or Git identity, or
+where Odoo really lives stops the run.
+
+The language server and debugger shots need the ``[python]`` extra (basedpyright, debugpy). The shots of
+Odoo's own code and server (``python_intelligence``, ``debug_odoo``; ``completion`` uses it when there is
+one) need an Odoo Community checkout (``TURBODOO_SHOTS_ODOO``) and a Python with Odoo's requirements
+(``TURBODOO_SHOTS_ODOO_PYTHON``), both only read: the demo reaches them through links and a virtual
+environment of its own inside the temporary folder, so the pictures show the demo's paths. ``debug_odoo``
+also needs PostgreSQL's ``initdb`` and ``pg_ctl`` (on the PATH, in /usr/lib/postgresql/*/bin, or
+``TURBODOO_SHOTS_PG_BIN``): it runs a throwaway PostgreSQL of its own, on a socket in the temporary folder,
+and never connects to another server. Made on Linux (on Windows the temporary folder is in the profile).
 
 Needs rsvg-convert (librsvg) and the Liberation Mono font. Two fixes are applied to the SVG so that it
 rasterises like the terminal: Liberation Mono advances 12.0px per cell where Textual lays out 12.2px,
@@ -20,6 +33,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
+import html
 import json
 import os
 import re
@@ -27,6 +42,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,6 +106,74 @@ def total(lines):
 print("total", total([(2, 10), (3, 5)]))
 print("done", file=sys.stderr)
 '''
+MEMBER = """from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class LibraryMember(models.Model):
+    _name = "library.member"
+    _description = "Library member"
+    _inherit = ["mail.thread"]
+
+    name = fields.Char(required=True)
+    partner_id = fields.Many2one("res.partner", string="Contact")
+    card_number = fields.Char()
+    active = fields.Boolean(default=True)
+    borrowed_count = fields.Integer(compute="_compute_borrowed_count")
+    card_since = fields.Date(string="Member since")
+
+    @api.depends("card_number")
+    def _compute_borrowed_count(self):
+        for member in self:
+            member.borrowed_count = len(member.card_number or "")
+
+
+    @api.constrains("card_number")
+    def _check_card_number(self):
+        for member in self:
+            if member.card_number and not member.card_number.isdigit():
+                raise ValidationError("The card number has digits only.")
+"""
+MEMBER_ADDON = {
+    "__manifest__.py": "{\n    'name': 'Library members',\n    'version': '19.0.1.0.0',\n"
+                       "    'depends': ['base', 'mail'],\n    'author': 'Turbodoo demo',\n"
+                       "    'license': 'LGPL-3',\n}\n",
+    "__init__.py": "from . import models\n",
+    "models/__init__.py": "from . import library_member\n",
+    "models/library_member.py": MEMBER,
+}
+DEBUG_ADDON = {
+    "__manifest__.py": "{\n    'name': 'Turbodoo debug demo',\n    'version': '19.0.1.0.0',\n"
+                       "    'depends': ['base'],\n    'author': 'Turbodoo demo',\n    'license': 'LGPL-3',\n}\n",
+    "__init__.py": "from . import controllers\n",
+    "controllers/__init__.py": "from . import main\n",
+    "controllers/main.py": """from odoo import http
+from odoo.http import request
+
+
+class DebugDemo(http.Controller):
+
+    @http.route("/turbodoo/partners", type="http", auth="public")
+    def partners(self):
+        partners = request.env["res.partner"].sudo().search([], limit=5)
+        names = [partner.display_name for partner in partners]
+        summary = f"{len(names)} partners: " + ", ".join(names)
+        return request.make_response(summary, headers=[("Content-Type", "text/plain")])
+""",
+}
+PARTNER = """from odoo import fields, models
+
+
+class ResPartner(models.Model):
+    _inherit = "res.partner"
+
+    borrowed_book_ids = fields.One2many("library.book", "borrower_id")
+    borrowed_count = fields.Integer(compute="_compute_borrowed_count")
+
+    def _compute_borrowed_count(self):
+        for partner in self:
+            partner.borrowed_count = len(partner.borrowed_book_ids)
+"""
 
 
 def demo_folder(base: Path) -> Path:
@@ -105,11 +190,24 @@ def demo_folder(base: Path) -> Path:
     shutil.copytree(ROOT / "tests" / "fixtures" / "addons", addons, dirs_exist_ok=True)
     (addons / "invoice.py").write_text(INVOICE, encoding="utf-8")
     subprocess.run(["git", "init", "-q", "-b", "main", str(addons)], check=True)
-    subprocess.run(["git", "-C", str(addons), "-c", "user.name=Turbodoo demo", "-c", "user.email=demo@example.invalid",
-                    "add", "-A"], check=True)
-    subprocess.run(["git", "-C", str(addons), "-c", "user.name=Turbodoo demo", "-c", "user.email=demo@example.invalid",
-                    "commit", "-q", "-m", "The library addons"], check=True)
+    commit(addons, "The library addons", day=1)
     return addons
+
+
+def write_addon(folder: Path, files: dict[str, str]) -> Path:
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
+    return folder
+
+
+def commit(addons: Path, message: str, day: int) -> None:
+    """Everything in the folder, committed by the demo author on a fixed date (2026-11-<day>)."""
+    date = f"2026-11-{day:02d}T10:00:00+00:00"
+    env = {**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+    git = ["git", "-C", str(addons), "-c", "user.name=Turbodoo demo", "-c", "user.email=demo@example.invalid"]
+    subprocess.run([*git, "add", "-A"], check=True, env=env)
+    subprocess.run([*git, "commit", "-q", "-m", message], check=True, env=env)
 
 
 def rasterise(svg: str, png: Path, work: Path) -> None:
@@ -121,8 +219,28 @@ def rasterise(svg: str, png: Path, work: Path) -> None:
     subprocess.run(["rsvg-convert", str(tmp), "-o", str(png)], check=True)
 
 
+def private_texts() -> list[str]:
+    """What no picture may show: the home folder, a path in it, the user's name and Git identity, where Odoo
+    really is."""
+    texts = [str(Path.home()), "~/", "~\\", getpass.getuser(), *GIT_IDENTITY]
+    for path in (ODOO, ODOO_PYTHON):
+        if path.exists():
+            texts += [str(path), str(path.resolve())]
+    return texts
+
+
+def check_private(svg: str, name: str) -> None:
+    text = html.unescape(re.sub(r"<[^>]+>", "", svg)).replace("\xa0", " ")
+    text = text.replace("~/.pgpass", "")  # a hint of the Odoo dialog, not a path of this machine
+    found = [t for t in private_texts() if t and (t.casefold() in text.casefold())]
+    if found:
+        raise SystemExit(f"{name}: the picture shows {found}: not saved")
+
+
 def save(app, name: str) -> None:
-    rasterise(app.export_screenshot(title="turbodoo"), OUT / f"{name}.png", SVG_DIR)
+    svg = app.export_screenshot(title="turbodoo")
+    check_private(svg, name)
+    rasterise(svg, OUT / f"{name}.png", SVG_DIR)
     print("saved", name)
 
 
@@ -137,7 +255,7 @@ async def until(pilot, pred, tries: int = 400, step: float = 0.05) -> None:
             await settle(pilot, 3)
             return
         await pilot.pause(step)
-    raise SystemExit(f"timed out: {pred}")
+    raise SystemExit(f"timed out: {pred}\n" + (screen(pilot.app) if pilot.app.is_running else ""))
 
 
 def screen(app) -> str:
@@ -151,16 +269,73 @@ def app_on(path: Path, **kwargs):
 
 
 ODOO = Path(os.environ.get("TURBODOO_SHOTS_ODOO", "~/workspace/odoo-community")).expanduser()
+ODOO_PYTHON = Path(os.environ.get("TURBODOO_SHOTS_ODOO_PYTHON", "~/workspace/odoo19-venv/bin/python")).expanduser()
+
+
+def linked_odoo(base: Path) -> Path | None:
+    """The Odoo Community checkout, as the demo's ``odoo-community`` link (None when there is none)."""
+    if not (ODOO / "odoo").is_dir():
+        return None
+    link = base / "odoo-community"
+    if not link.exists():
+        link.symlink_to(ODOO.resolve(), target_is_directory=True)
+    return link
+
+
+def odoo_python(base: Path) -> Path:
+    """A virtual environment of the demo's (``odoo-venv``) on the same Python as ``TURBODOO_SHOTS_ODOO_PYTHON``,
+    which sees that one's packages (Odoo's requirements) through a .pth file, and Turbodoo's basedpyright
+    linked in its bin folder, so the language server is found in the interpreter's environment."""
+    venv = base / "odoo-venv"
+    python = venv / "bin" / "python"
+    if python.exists():
+        return python
+    if not ODOO_PYTHON.is_file():
+        raise SystemExit(f"no Python with Odoo's requirements at {ODOO_PYTHON} (TURBODOO_SHOTS_ODOO_PYTHON)")
+    found = subprocess.run([str(ODOO_PYTHON), "-c", "import sys, sysconfig; print(sys._base_executable); "
+                            "print(sysconfig.get_path('purelib')); print(sysconfig.get_path('platlib'))"],
+                           check=True, capture_output=True, text=True).stdout.split("\n")
+    subprocess.run([found[0], "-m", "venv", "--without-pip", str(venv)], check=True)
+    purelib = subprocess.run([str(python), "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+                             check=True, capture_output=True, text=True).stdout.strip()
+    Path(purelib, "odoo-requirements.pth").write_text("\n".join(dict.fromkeys(found[1:3])) + "\n", encoding="utf-8")
+    server = shutil.which("basedpyright-langserver", path=str(Path(sys.executable).parent))
+    if server:
+        (venv / "bin" / "basedpyright-langserver").symlink_to(server)
+    return python
 
 
 def setup(addons: Path):
-    """Python and Odoo for the language server: this Python, an Odoo Community checkout when there is one
-    (``TURBODOO_SHOTS_ODOO``), and the addons folder as custom addons."""
+    """Python and Odoo for the language server: the system's Python (a path of the machine's, not of a home
+    folder), the demo's link to an Odoo Community checkout when there is one, and the addons folder."""
     from turbodoo.services.lsp import PythonSetup
 
-    # the system's Python when there is one: a path of the machine's, not of a home folder, in the pictures
     python = Path("/usr/bin/python3") if Path("/usr/bin/python3").is_file() else Path(sys.executable)
-    return PythonSetup(python, ODOO if (ODOO / "odoo").is_dir() else None, None, (addons,))
+    return PythonSetup(python, linked_odoo(addons.parent), None, (addons,))
+
+
+def copied_odoo(base: Path) -> Path:
+    """A copy of the checkout's ``odoo`` package and ``odoo-bin`` as the demo's ``odoo-community``: the
+    language server follows links to where they point, so going to Odoo's code needs the code in the demo."""
+    if not (ODOO / "odoo").is_dir():
+        raise SystemExit(f"no Odoo Community checkout at {ODOO} (TURBODOO_SHOTS_ODOO)")
+    copy = base / "odoo-community"
+    skip = shutil.ignore_patterns("__pycache__", "*.pyc", "*.po", "*.pot")
+    shutil.copytree(ODOO / "odoo", copy / "odoo", ignore=skip)
+    shutil.copy2(ODOO / "odoo-bin", copy / "odoo-bin")
+    (copy / "addons").mkdir()
+    return copy
+
+
+def odoo_setup(addons: Path, copy: bool = False):
+    """Python and Odoo as a developer of Odoo has them: the demo's Odoo environment, and the checkout as a
+    link (or, with copy, its ``odoo`` package copied into the demo)."""
+    from turbodoo.services.lsp import PythonSetup
+
+    community = copied_odoo(addons.parent) if copy else linked_odoo(addons.parent)
+    if community is None:
+        raise SystemExit(f"no Odoo Community checkout at {ODOO} (TURBODOO_SHOTS_ODOO)")
+    return PythonSetup(odoo_python(addons.parent), community, None, (addons,))
 
 
 # ------------------------------------------------------------------ shots
@@ -201,7 +376,7 @@ async def add_fields(addons: Path) -> None:
         await settle(pilot, 4)
         save(app, "add-fields")
         await pilot.press("alt+a", "enter")
-        await until(pilot, lambda: "Apply writes" in screen(app))
+        await until(pilot, lambda: "files still as shown" in screen(app))
         save(app, "add-fields-diff")
         await pilot.press("escape")
 
@@ -216,7 +391,7 @@ async def add_model(addons: Path) -> None:
         await settle(pilot, 4)
         save(app, "add-model")
         await pilot.press("enter")
-        await until(pilot, lambda: "Apply writes" in screen(app))
+        await until(pilot, lambda: "files still as shown" in screen(app))
         save(app, "add-model-diff")
         await pilot.press("escape")
 
@@ -310,8 +485,261 @@ async def workspace(addons: Path) -> None:
         await pilot.press("escape")
 
 
+async def to_line(pilot, app, line: int, column: int = 0) -> None:
+    """Search > Go to line, then the cursor that many characters to the right of the line's start."""
+    await pilot.press("ctrl+g")
+    await until(pilot, lambda: "Go to Line Number" in screen(app))
+    await pilot.press("end", *["backspace"] * 6, *str(line), "enter", "home")
+    await settle(pilot, 2)
+    await pilot.press(*["right"] * column)
+
+
+async def asking(pilot, keys: tuple[str, ...], pred, times: int = 30) -> None:
+    """The keys again until pred holds: the language server answers once it has read the code."""
+    for _ in range(times):
+        await pilot.press(*keys)
+        for _ in range(40):
+            if pred():
+                await settle(pilot, 6)
+                return
+            await pilot.pause(0.1)
+    raise SystemExit(f"no answer to {keys}\n" + screen(pilot.app))
+
+
+async def colors(addons: Path) -> None:
+    app = app_on(addons / "library" / "models" / "library_book.py", python=setup(addons))
+    async with app.run_test(size=SIZE) as pilot:
+        await until(pilot, lambda: "class LibraryBook" in screen(app))
+        await pilot.press("alt+o", "c")
+        await until(pilot, lambda: "Colour depth" in screen(app))
+        for _ in range(12):
+            if "Amber phosphor" in screen(app):
+                break
+            await pilot.press("down")
+            await settle(pilot, 2)
+        await until(pilot, lambda: "Amber phosphor" in screen(app))
+        await settle(pilot, 6)
+        save(app, "colors")
+        await pilot.press("escape")
+
+
+async def explorer(addons: Path) -> None:
+    app = app_on(addons / "library" / "models" / "library_book.py", python=setup(addons))
+    async with app.run_test(size=SIZE) as pilot:
+        await until(pilot, lambda: "class LibraryBook" in screen(app))
+        await pilot.press("f3")
+        await until(pilot, lambda: "Open File" in screen(app) and "library_book.py" in screen(app))
+        await settle(pilot, 6)
+        save(app, "file-dialog")
+        await pilot.press("escape")
+        await until(pilot, lambda: "Open File" not in screen(app))
+        await pilot.press("ctrl+b")
+        await app.explorer().explorer_tree.reveal(addons / "library" / "__manifest__.py")
+        await settle(pilot, 6)
+        await pilot.press("alt+f10")
+        await until(pilot, lambda: "New folder" in screen(app))
+        await settle(pilot, 6)
+        save(app, "explorer-menu")
+        await pilot.press("escape")
+
+
+async def git(addons: Path) -> None:
+    from turbodoo.tui.git import CM_GIT_CHANGES, CM_GIT_HISTORY, GitChangesWindow, GitHistoryWindow
+
+    book = addons / "library" / "models" / "library_book.py"
+    text = book.read_text(encoding="utf-8")
+    book.write_text(text.replace("    summary = fields.Char(compute='_compute_summary')\n", ""), encoding="utf-8")
+    commit(addons, "Library addon: books, tags, partners", day=26)
+    book.write_text(text, encoding="utf-8")
+    commit(addons, "Library: a summary field on books", day=27)
+    (addons / "library" / "models" / "res_partner.py").write_text(PARTNER, encoding="utf-8")
+    commit(addons, "Library: who borrowed a book", day=28)
+    book.write_text(text.replace("name = fields.Char(required=True)\n    active",
+                                 "name = fields.Char(required=True, tracking=True)\n    active"), encoding="utf-8")
+    partner = addons / "library" / "models" / "res_partner.py"
+    partner.write_text(PARTNER.replace('    borrowed_count = fields.Integer(compute="_compute_borrowed_count")\n',
+                                       '    borrowed_count = fields.Integer(compute="_compute_borrowed_count")\n'
+                                       '    loan_count = fields.Integer(compute="_compute_borrowed_count")\n'),
+                       encoding="utf-8")
+    (addons / "library" / "NOTES.md").write_text("# Notes\n\nLoans next.\n", encoding="utf-8")
+    app = app_on(partner, python=setup(addons))
+    async with app.run_test(size=SIZE) as pilot:
+        await until(pilot, lambda: "class ResPartner" in screen(app) and app.explorer() is not None)
+        tree = app.explorer().explorer_tree
+        await until(pilot, lambda: tree.git_files.get(partner) == "M")
+        await tree.reveal(partner)
+        app.active_editor().editor.focus()
+        await until(pilot, lambda: "res_partner.py M" in screen(app) and "NOTES.md ?" in screen(app))
+        await settle(pilot, 10)
+        save(app, "git-explorer")
+
+        app.run_command(CM_GIT_CHANGES)
+        await until(pilot, lambda: any(isinstance(w, GitChangesWindow) for w in app.windows()))
+        changes = next(w for w in app.windows() if isinstance(w, GitChangesWindow))
+        await until(pilot, lambda: changes.change is not None)
+        changes.git_tree.focus()
+        await settle(pilot, 4)
+        await pilot.press("f5")  # zoomed: the whole screen
+        await until(pilot, lambda: "res_partner.py" in screen(app))
+        while changes.change is None or changes.change.path != "library/models/res_partner.py":
+            await pilot.press("down")
+            await settle(pilot, 2)
+        await pilot.press("space")  # staged
+        await until(pilot, lambda: changes.status.area("staged"))
+        await settle(pilot, 6)
+        await pilot.press("ctrl+k")
+        await until(pilot, lambda: "Stage every change" in screen(app))
+        await pilot.press(*"Partners: count the loans")
+        await settle(pilot, 4)
+        save(app, "git-commit")
+        await pilot.press("escape")
+        await until(pilot, lambda: "Stage every change" not in screen(app))
+        changes.git_tree.focus()
+        while changes.change is None or changes.change.path != "library/models/library_book.py":
+            await pilot.press("down")
+            await settle(pilot, 2)
+        await pilot.press("tab")
+        await settle(pilot, 4)
+        await pilot.press("s")  # side by side
+        await settle(pilot, 4)
+        changes.git_tree.focus()
+        await until(pilot, lambda: "+     name = fields.Char(required=True" in screen(app))
+        await settle(pilot, 8)
+        save(app, "git-changes")
+        await pilot.press("ctrl+k")
+        await until(pilot, lambda: "Stage every change" in screen(app))
+        await pilot.press(*"Partners: count the loans", "ctrl+j")
+        await until(pilot, lambda: "Stage every change" not in screen(app))
+
+        app.run_command(CM_GIT_HISTORY)
+        await until(pilot, lambda: any(isinstance(w, GitHistoryWindow) and w.commits for w in app.windows()))
+        history = next(w for w in app.windows() if isinstance(w, GitHistoryWindow))
+        await until(pilot, lambda: history.chosen_commit is not None and "count the loans" in screen(app))
+        await pilot.press("f5")
+        await settle(pilot, 10)
+        save(app, "git-history")
+
+
+async def python_intelligence(addons: Path) -> None:
+    write_addon(addons / "library_member", MEMBER_ADDON)
+    member = addons / "library_member" / "models" / "library_member.py"
+    app = app_on(member, python=odoo_setup(addons, copy=True))
+    async with app.run_test(size=SIZE) as pilot:
+        await until(pilot, lambda: "class LibraryMember" in screen(app))
+        await pilot.press("alt+o", "o")
+        await until(pilot, lambda: "Python interpreter" in screen(app) and "Server:" in screen(app))
+        await settle(pilot, 6)
+        save(app, "lsp-setup")
+        await pilot.press("escape")
+        await until(pilot, lambda: "Python interpreter" not in screen(app))
+
+        await to_line(pilot, app, 11, 24)  # Many2one
+        await asking(pilot, ("ctrl+f1",), lambda: "class Many2one" in screen(app), times=60)
+        save(app, "lsp-hover")
+        await pilot.press("escape")
+
+        await to_line(pilot, app, 12, 5)  # card_number
+        await asking(pilot, ("shift+f12",), lambda: "4 references" in screen(app))
+        save(app, "lsp-references")
+        await pilot.press("alt+f3")
+        await settle(pilot, 6)
+
+        await to_line(pilot, app, 20)
+        await pilot.press("end", "enter", *"total = card_count + 1", "home", "home")  # the indentation, then column 1
+        await asking(pilot, ("alt+w", "p"), lambda: ':21:21: error: "card_' in screen(app), times=40)
+        save(app, "lsp-problems")
+        await pilot.press("alt+f3")
+        await settle(pilot, 4)
+
+        await to_line(pilot, app, 5, 27)  # models.Model
+        await asking(pilot, ("f12",), lambda: "class Model(" in screen(app))
+        await settle(pilot, 10)
+        save(app, "lsp-definition")
+        await app.lsp_stop()
+
+
+def pg_bin(name: str) -> str:
+    folders = [os.environ["TURBODOO_SHOTS_PG_BIN"]] if os.environ.get("TURBODOO_SHOTS_PG_BIN") else []
+    folders += sorted((str(p) for p in Path("/usr/lib/postgresql").glob("*/bin")), reverse=True)
+    found = shutil.which(name) or next((str(Path(f, name)) for f in folders if Path(f, name).is_file()), None)
+    if not found:
+        raise SystemExit(f"{name} not found: PostgreSQL's server programs (TURBODOO_SHOTS_PG_BIN)")
+    return found
+
+
+def free_port() -> int:
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+async def debug_odoo(addons: Path) -> None:
+    """Odoo stopped at a breakpoint of a controller, on a throwaway PostgreSQL of the run's own."""
+    base = addons.parent
+    module = write_addon(addons / "turbodoo_debug_demo", DEBUG_ADDON)
+    setup_ = odoo_setup(addons)
+    data, socket_dir, port = base / "pg", base / "pg-socket", free_port()
+    socket_dir.mkdir()
+    subprocess.run([pg_bin("initdb"), "-D", str(data), "-U", "odoo", "-A", "trust", "--no-sync"], check=True,
+                   stdout=subprocess.DEVNULL)
+    subprocess.run([pg_bin("pg_ctl"), "-D", str(data), "-l", str(base / "pg.log"), "-w", "-o",
+                    f"-k {socket_dir} -c listen_addresses='' -p {port}", "start"], check=True,
+                   stdout=subprocess.DEVNULL)
+    try:
+        config = base / "odoo.conf"
+        config.write_text(f"[options]\ndb_host = {socket_dir}\ndb_port = {port}\ndb_user = odoo\n"
+                          f"data_dir = {base / 'odoo-data'}\n", encoding="utf-8")
+        community = setup_.community
+        paths = ",".join(str(p) for p in (addons, community / "addons"))
+        subprocess.run([str(setup_.python), str(community / "odoo-bin"), "-c", str(config), "-d", DATABASE,
+                        f"--addons-path={paths}", "-i", "turbodoo_debug_demo", "--stop-after-init",
+                        "--http-interface=127.0.0.1", "--log-level=error"], check=True, cwd=community, timeout=900)
+        http_port = free_port()
+        app = app_on(module / "controllers" / "main.py", python=setup_)
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: "class DebugDemo" in screen(app))
+            await to_line(pilot, app, 9)
+            await pilot.press("ctrl+f8")
+            await pilot.press("alt+r", "o")
+            await until(pilot, lambda: "More arguments" in screen(app))
+            await pilot.press("alt+d", *DATABASE, "alt+c", *str(config), "alt+a",
+                              *f"--http-port={http_port} --gevent-port={free_port()} --http-interface=127.0.0.1")
+            await pilot.press("enter")
+            await until(pilot, lambda: "Start the debugger" in screen(app))
+            await settle(pilot, 6)
+            save(app, "debug-odoo-confirm")
+            await pilot.press("enter")
+
+            def ask() -> None:  # the request that stops in the controller
+                for _ in range(600):
+                    try:
+                        urllib.request.urlopen(f"http://127.0.0.1:{http_port}/turbodoo/partners", timeout=300).read()
+                        return
+                    except OSError:
+                        import time
+                        time.sleep(0.5)
+
+            threading.Thread(target=ask, daemon=True).start()
+            await until(pilot, lambda: "Paused at main.py:9" in screen(app), tries=6000)
+            await pilot.press("f8")
+            await until(pilot, lambda: "Paused at main.py:10" in screen(app), tries=1200)
+            await pilot.press("f8")
+            await until(pilot, lambda: "Paused at main.py:11" in screen(app) and "names = " in screen(app), tries=1200)
+            await settle(pilot, 10)
+            save(app, "debug-odoo")
+            await pilot.press("ctrl+f2")
+            await until(pilot, lambda: "program reset" in screen(app), tries=1200)
+            await app.lsp_stop()
+    finally:
+        subprocess.run([pg_bin("pg_ctl"), "-D", str(data), "-m", "fast", "-w", "stop"], check=False,
+                       stdout=subprocess.DEVNULL)
+
+
+DATABASE = "turbodoo_debug_demo"
 SHOTS = [desktop, addons_explorer, new_module, add_model, add_fields, models_window, frontend, completion,
-         debugging, workspace]
+         debugging, workspace, colors, explorer, git, python_intelligence, debug_odoo]
 
 
 async def run(names: set[str], base: Path) -> None:
@@ -323,13 +751,33 @@ async def run(names: set[str], base: Path) -> None:
             await fn(addons)
 
 
+GIT_IDENTITY: list[str] = []  # the user's own Git name and email, read before the run hides them
+
+
 def configure(work: Path) -> None:
-    """No personal settings in the pictures: preferences, histories and global settings of the run's own."""
+    """No personal settings in the pictures: preferences, histories and global settings of the run's own, and
+    a Git configuration of its own (the demo author, a fixed date for what is committed from the app)."""
+    for key in ("user.name", "user.email"):
+        found = subprocess.run(["git", "config", "--get", key], capture_output=True, text=True).stdout.strip()
+        if found:
+            GIT_IDENTITY.append(found)
+    gitconfig = work / "gitconfig"
+    gitconfig.write_text("[user]\n\tname = Turbodoo demo\n\temail = demo@example.invalid\n[init]\n"
+                         "\tdefaultBranch = main\n", encoding="utf-8")
+    os.environ.update({"GIT_CONFIG_GLOBAL": str(gitconfig), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_AUTHOR_DATE": "2026-11-29T10:00:00+00:00",
+                       "GIT_COMMITTER_DATE": "2026-11-29T10:00:00+00:00"})
     os.environ["XDG_CONFIG_HOME"] = str(work / "config")
     os.environ["APPDATA"] = str(work / "config")
     (work / "config" / "turbodoo").mkdir(parents=True)
     (work / "config" / "turbodoo" / "preferences.json").write_text(json.dumps({"palette": PALETTE}),
                                                                     encoding="utf-8")
+
+
+def work_root() -> str | None:
+    """Where the demo is made: a folder of the machine's, not the TMPDIR of a session or a profile's
+    temporary folder, whose path would show: TURBODOO_SHOTS_TMP (such as /var/tmp), else /tmp."""
+    return os.environ.get("TURBODOO_SHOTS_TMP") or ("/tmp" if os.name == "posix" and Path("/tmp").is_dir() else None)
 
 
 def main() -> None:
@@ -345,7 +793,7 @@ def main() -> None:
         sys.exit(f"unknown shots: {', '.join(sorted(unknown))}")
     OUT = args.out.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(prefix="turbodoo-shots-", dir=work_root()) as work:
         configure(Path(work))
         SVG_DIR = Path(work)
         asyncio.run(run(set(args.shots), Path(work) / "demo"))
