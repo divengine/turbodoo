@@ -33,7 +33,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wiki_shots  # noqa: E402
-from wiki_shots import SIZE, app_on, configure, demo_folder, rasterise, screen, settle, setup  # noqa: E402
+from wiki_shots import (SIZE, app_on, check_private, configure, demo_folder, rasterise, screen,  # noqa: E402
+                        settle, setup, work_root)
 
 FONT = "Liberation Sans"
 
@@ -53,6 +54,7 @@ class Recorder:
         """The screen as it is now, for ``seconds`` (a frame like the one before only lasts longer)."""
         await settle(self.pilot, settle_first)
         svg = self.app.export_screenshot(title="turbodoo")
+        check_private(svg, f"frame {len(self.frames) + 1}")
         if self.frames and self.frames[-1][2] == svg:
             self.frames[-1][1] += seconds
         else:
@@ -188,7 +190,7 @@ async def add_fields(addons: Path, work: Path) -> Recorder:
         await rec.press("alt+a", hold=1.2)
         rec.caption("Preview: the changes as a diff, to the model and to its form and list views")
         await pilot.press("enter")
-        await rec.until(lambda: "Apply writes" in screen(app))
+        await rec.until(lambda: "files still as shown" in screen(app))
         await rec.snap(3.5)
         rec.caption("Apply: only if every file is still as shown; the editor shows the result")
         await pilot.press("alt+a")
@@ -365,7 +367,8 @@ def main() -> None:
             sys.exit(f"{tool} not found in PATH")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as work_dir:
+    # under work_root(), as the shots: no frame may show a private path
+    with tempfile.TemporaryDirectory(prefix="turbodoo-shots-", dir=work_root()) as work_dir:
         work = Path(work_dir)
         configure(work)
         wiki_shots.SVG_DIR = work

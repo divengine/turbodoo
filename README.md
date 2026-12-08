@@ -93,8 +93,9 @@ scenarios are in [docs/acceptance-catalogue.md](docs/acceptance-catalogue.md) an
 [docs/acceptance-testing.md](docs/acceptance-testing.md); CI runs them on every change. The contract for
 workspaces, instances, routes and capabilities is
 [docs/architecture/targets-and-capabilities.md](docs/architecture/targets-and-capabilities.md). Releases
-follow [releases/README.md](releases/README.md); the wiki's pictures are made by `tools/wiki_shots.py` and
-`tools/screencast.py`.
+follow [releases/README.md](releases/README.md); the pictures of the wiki and of `docs/images` are made by
+`tools/wiki_shots.py` and `tools/screencast.py`, on synthetic demo addons, and checked to show no local path, user
+name or Git identity (`TURBODOO_SHOTS_TMP=/var/tmp` where /tmp is short of space).
 
 ## License
 
