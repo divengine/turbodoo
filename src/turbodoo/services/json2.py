@@ -19,7 +19,8 @@ What Odoo serves, read in the 19.0 and 20.0 sources (``addons/rpc/controllers``,
 
 What this adapter does with them: ``probe`` reads the version and ``res.users/context_get`` (the key's user);
 ``models`` (``ir.model``), ``modules`` (``ir.module.module``) and ``fields`` (``fields_get``) read one
-bounded page each. It never follows a redirect (a secret goes only to the route's origin), never sends a
+bounded page each; so do ``catalogue`` (``ir.model`` with the modules that own each model) and
+``field_modules`` (one model's ``ir.model.fields``, with the modules that own each field). It never follows a redirect (a secret goes only to the route's origin), never sends a
 plain-HTTP key through a proxy, reads at most ``MAX_BYTES`` of an answer, and classifies every failure:
 
 =========================================  ===================================================
@@ -57,6 +58,10 @@ from turbodoo.services.routes import Adapter, Page, Probe, RouteError, Target, f
 MAX_BYTES = 8 << 20  # an answer larger than this is refused, not read
 MODEL = re.compile(r"[a-z0-9_]+(\.[a-z0-9_]+)*")
 MODEL_FIELDS = ["model", "name", "state", "transient"]
+# Window > Odoo models (#36): also the installed modules that own each model (``modules``, computed from
+# the XML ids, in Odoo 19 and 20's ir.model and ir.model.fields) and whether it is abstract
+CATALOGUE_FIELDS = ["model", "name", "state", "transient", "abstract", "modules"]
+FIELD_MODULE_FIELDS = ["name", "modules"]
 MODULE_FIELDS = ["name", "shortdesc", "state", "latest_version", "author", "application"]
 FIELD_ATTRIBUTES = ["type", "string", "relation", "required", "readonly", "store"]
 
@@ -195,9 +200,10 @@ class Json2Adapter(Adapter):
         return Probe(ServerIdentity(version.value, database, uid), (seen, who))
 
     async def _page(self, target: Target, model: str, fields: list[str], order: str, offset: int,
-                    limit: int, operation: str) -> Page:
-        total = await self._call(target, model, "search_count", {"domain": []}, operation)
-        rows = await self._call(target, model, "search_read", {"domain": [], "fields": fields, "offset": offset,
+                    limit: int, operation: str, domain: list | None = None) -> Page:
+        domain = domain or []
+        total = await self._call(target, model, "search_count", {"domain": domain}, operation)
+        rows = await self._call(target, model, "search_read", {"domain": domain, "fields": fields, "offset": offset,
                                                               "limit": limit, "order": order}, operation)
         if not isinstance(total, int) or not isinstance(rows, list):
             raise fail(target, ErrorCode.UNEXPECTED_RESPONSE, f"{model}: the answer is not a list of records",
@@ -207,6 +213,16 @@ class Json2Adapter(Adapter):
 
     async def models(self, target: Target, offset: int, limit: int) -> Page:
         return await self._page(target, "ir.model", MODEL_FIELDS, "model", offset, limit, "instances.models")
+
+    async def catalogue(self, target: Target, offset: int, limit: int) -> Page:
+        return await self._page(target, "ir.model", CATALOGUE_FIELDS, "model", offset, limit, "models.live")
+
+    async def field_modules(self, target: Target, model: str, offset: int, limit: int) -> Page:
+        if not MODEL.fullmatch(model):
+            raise fail(target, ErrorCode.UNSUPPORTED, f"{model!r} is not a model name (res.partner)", model=model,
+                       method="search_read")
+        return await self._page(target, "ir.model.fields", FIELD_MODULE_FIELDS, "name", offset, limit,
+                                "models.live.field_modules", [["model", "=", model]])
 
     async def modules(self, target: Target, offset: int, limit: int) -> Page:
         return await self._page(target, "ir.module.module", MODULE_FIELDS, "name", offset, limit,

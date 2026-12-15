@@ -6,7 +6,9 @@ on this machine, in a container or over ssh (``turbodoo.services.shells``). It i
 one route of one instance with the secret its provider gave, and it does read-only work only:
 
 - ``probe``: which server, which database, which user this route acts as;
-- ``models``, ``fields``, ``modules``: metadata, one bounded page at a time.
+- ``models``, ``fields``, ``modules``: metadata, one bounded page at a time;
+- ``catalogue`` and ``field_modules``: the same metadata with the modules that own each model and field
+  (Window > Odoo models, #36).
 
 A failure is a ``RouteError`` with a ``Problem`` (its stable code, the instance and the route, the model
 and method when there is one) and the ``Evidence`` of what was observed. The caller records it on that
@@ -110,3 +112,10 @@ class Adapter:
 
     async def modules(self, target: Target, offset: int, limit: int) -> Page:
         raise fail(target, ErrorCode.UNSUPPORTED, f"listing modules is not available on {self.kind.value} routes")
+
+    async def catalogue(self, target: Target, offset: int, limit: int) -> Page:
+        raise fail(target, ErrorCode.UNSUPPORTED, f"reading live models is not available on {self.kind.value} routes")
+
+    async def field_modules(self, target: Target, model: str, offset: int, limit: int) -> Page:
+        raise fail(target, ErrorCode.UNSUPPORTED, f"reading fields' modules is not available on {self.kind.value} "
+                   "routes")

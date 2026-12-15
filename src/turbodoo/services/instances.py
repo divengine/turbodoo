@@ -310,7 +310,14 @@ class Inspector:
         try:
             page = await call(adapter, target.value)
         except RouteError as error:
-            return Outcome.failure(replace(self._refused(session, rs.route, error), operation=spec.name))
+            problem = self._refused(session, rs.route, error)
+            if (problem.code is ErrorCode.ACCESS_DENIED and spec.permission is not None
+                    and problem.model == spec.permission.model and problem.method != spec.permission.method):
+                # search_count refused on the model the operation reads: its search_read would be too
+                rs.record_permission(spec.permission, Finding(State.DENIED, (replace(
+                    error.evidence, detail=self.secrets.redact(error.evidence.detail),
+                    ref=self.secrets.redact(error.evidence.ref)),)))
+            return Outcome.failure(replace(problem, operation=spec.name))
         if spec.permission is not None and gate.decision is Decision.ATTEMPT:
             rs.record_permission(spec.permission, Finding(State.SUPPORTED, (Evidence(
                 EvidenceKind.PROBED, f"{spec.permission.method} on {spec.permission.model} answered",
@@ -326,6 +333,18 @@ class Inspector:
                      limit: int = 100) -> Outcome[Listing]:
         offset, limit = bounded(offset, limit)
         return await self._list(name, list_fields(model), route, lambda a, t: a.fields(t, model, offset, limit))
+
+    async def catalogue(self, name: str, spec: OperationSpec, route: str | None = None, offset: int = 0,
+                        limit: int = 100) -> Outcome[Listing]:
+        """``ir.model`` with the modules owning each model, through ``spec``'s gate (turbodoo.services.livemodels)."""
+        offset, limit = bounded(offset, limit)
+        return await self._list(name, spec, route, lambda a, t: a.catalogue(t, offset, limit))
+
+    async def field_modules(self, name: str, model: str, spec: OperationSpec, route: str | None = None,
+                            offset: int = 0, limit: int = 100) -> Outcome[Listing]:
+        """One model's ``ir.model.fields`` with the modules owning each field, through ``spec``'s gate."""
+        offset, limit = bounded(offset, limit)
+        return await self._list(name, spec, route, lambda a, t: a.field_modules(t, model, offset, limit))
 
     async def modules(self, name: str, route: str | None = None, offset: int = 0,
                       limit: int = 100) -> Outcome[Listing]:
