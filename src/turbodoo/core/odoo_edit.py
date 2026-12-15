@@ -278,22 +278,34 @@ def add_data(text: str, new: list[str], series: str) -> str:
     return text
 
 
+def _dict_item(node: ast.Dict, key: str) -> tuple[ast.expr | None, ast.expr | None]:
+    """The (key, value) nodes of a written dictionary's ``key`` (its first), or (None, None)."""
+    for k, v in zip(node.keys, node.values):
+        if isinstance(k, ast.Constant) and k.value == key:
+            return k, v
+    return None, None
+
+
 def _insert_entry(text: str, entry: str, index: int) -> str:
     node = _manifest_dict(text)
-    nl = _newline(text)
-    keys = [k.value if isinstance(k, ast.Constant) else None for k in node.keys]
-    if "data" not in keys:
-        return _insert_key(text, node, entry)
-    value = node.values[keys.index("data")]
+    key, value = _dict_item(node, "data")
+    if key is None:
+        return _insert_key(text, node, "data", [entry])
     if not isinstance(value, ast.List):
         raise EditRefused(f"The manifest's 'data' is not a written list: add {entry} to it by hand.")
+    return _insert_in_list(text, key, value, entry, index, "'data'")
+
+
+def _insert_in_list(text: str, key: ast.expr, value: ast.List, entry: str, index: int, what: str) -> str:
+    """``text`` with ``entry`` at ``index`` of the written list ``value`` (the value of ``key``): on a line of its
+    own when the list has one entry per line, inline otherwise."""
+    nl = _newline(text)
     start = _char_offset(text, value.lineno, value.col_offset)
     end = _char_offset(text, value.end_lineno, value.end_col_offset)
     if not value.elts:
         if text[start:end].replace(" ", "").replace("\t", "") != "[]":
-            raise EditRefused(f"The manifest's 'data' list holds comments only: add {entry} to it by hand.")
-        indent = _indent_at(text, node.keys[keys.index("data")])
-        return text[:start] + f"[{nl}{indent}    {entry!r},{nl}{indent}]" + text[end:]
+            raise EditRefused(f"The manifest's {what} list holds comments only: add {entry} to it by hand.")
+        return text[:start] + _render([entry], _indent_at(text, key), nl) + text[end:]
     elts = value.elts
     multiline = all(_starts_line(text, e) for e in elts)
     if index == 0:
@@ -309,10 +321,12 @@ def _insert_entry(text: str, entry: str, index: int) -> str:
     if text[at + rest: at + rest + 1] == ",":
         at = at + rest + 1
     elif index - 1 == len(elts) - 1:
+        if not multiline:  # the last of an inline list: ", entry" before the bracket
+            return text[:at] + f", {entry!r}" + text[at:]
         text = text[:at] + "," + text[at:]
         at += 1
     else:
-        raise EditRefused(f"The manifest's 'data' list cannot be edited exactly: add {entry} to it by hand.")
+        raise EditRefused(f"The manifest's {what} list cannot be edited exactly: add {entry} to it by hand.")
     if multiline:
         line_end = text.find("\n", at)
         tail = text[at:line_end if line_end >= 0 else len(text)].strip()
@@ -320,6 +334,18 @@ def _insert_entry(text: str, entry: str, index: int) -> str:
             indent = _indent_at(text, anchor)
             return text[:line_end + 1] + f"{indent}{entry!r},{nl}" + text[line_end + 1:]
     return text[:at] + f" {entry!r}," + text[at:]
+
+
+def _render(value, indent: str, nl: str) -> str:
+    """A list or a dictionary of lists as a manifest writes it: one entry per line, ``indent`` being the
+    indentation of the line it starts on."""
+    inner = indent + "    "
+    if isinstance(value, list):
+        return "[" + nl + "".join(f"{inner}{_render(v, inner, nl)},{nl}" for v in value) + indent + "]"
+    if isinstance(value, dict):
+        return "{" + nl + "".join(f"{inner}{k!r}: {_render(v, inner, nl)},{nl}" for k, v in value.items()) \
+            + indent + "}"
+    return repr(value)
 
 
 def _starts_line(text: str, node: ast.AST) -> bool:
@@ -335,9 +361,9 @@ def _indent_at(text: str, node: ast.AST) -> str:
     return prefix if not prefix.strip() else ""
 
 
-def _insert_key(text: str, node: ast.Dict, entry: str) -> str:
-    """A new ``'data': [entry]`` before the dictionary's closing brace: a line of its own when the brace has
-    one, inline otherwise."""
+def _insert_key(text: str, node: ast.Dict, key: str, value) -> str:
+    """A new ``key: value`` before the dictionary's closing brace: lines of its own when the brace has one,
+    inline otherwise."""
     nl = _newline(text)
     if not node.values:
         raise EditRefused(f"{MANIFEST} is an empty dictionary: it is not edited.")
@@ -353,10 +379,88 @@ def _insert_key(text: str, node: ast.Dict, entry: str) -> str:
     line_start = text.rfind("\n", 0, close) + 1
     if text[line_start:close].strip():
         gap = "" if text[close - 1:close].isspace() else " "
-        return text[:close] + f"{gap}'data': [{entry!r}]" + text[close:]
+        return text[:close] + f"{gap}{key!r}: {value!r}" + text[close:]
     indent = _indent_at(text, node.keys[-1]) if node.keys[-1] is not None else "    "
-    item = f"'data': [{nl}{indent}    {entry!r},{nl}{indent}],"
+    item = f"{key!r}: {_render(value, indent, nl)},"
     return text[:line_start] + indent + item + nl + text[line_start:]
+
+
+# ------------------------------------------------------------ the manifest's assets
+def _asset_pattern(entry: str) -> re.Pattern:
+    """An assets entry (a path or a glob, ``**`` for any folders) as a regular expression of paths."""
+    out, i = [], 0
+    entry = entry.lstrip("/")
+    while i < len(entry):
+        if entry.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif entry.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif entry[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif entry[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(entry[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def asset_covered(entries: list, path: str) -> str | None:
+    """The first plain entry of a bundle's list (a path or a glob) that loads ``path``; None when none does."""
+    return next((e for e in entries if isinstance(e, str) and _asset_pattern(e).match(path.lstrip("/"))), None)
+
+
+def add_assets(text: str, bundle: str, new: list[str]) -> str:
+    """``text`` with ``new`` at the end of the manifest's ``assets[bundle]`` (the bundle, or ``assets``, created
+    when missing), except the paths an entry already loads. The result must ``literal_eval`` to the same
+    manifest with only those paths added."""
+    manifest = manifest_of(text)
+    if "assets" in manifest and not isinstance(manifest["assets"], dict):
+        raise EditRefused("The manifest's 'assets' is not a dictionary: add the files to it by hand.")
+    assets = dict(manifest.get("assets", {}))
+    current = assets.get(bundle, [])
+    if not isinstance(current, list):
+        raise EditRefused(f"The manifest's {bundle!r} assets are not a list: add the files to it by hand.")
+    wanted = [e for e in dict.fromkeys(new) if asset_covered(current, e) is None]
+    if not wanted:
+        return text
+    nl = _newline(text)
+    node = _manifest_dict(text)
+    key, value = _dict_item(node, "assets")
+    if key is None:
+        result = _insert_key(text, node, "assets", {bundle: wanted})
+    elif not isinstance(value, ast.Dict):
+        raise EditRefused("The manifest's 'assets' is not a written dictionary: add the files to it by hand.")
+    else:
+        bundle_key, bundle_value = _dict_item(value, bundle)
+        if bundle_key is None and not value.keys:
+            start = _char_offset(text, value.lineno, value.col_offset)
+            end = _char_offset(text, value.end_lineno, value.end_col_offset)
+            if text[start:end].replace(" ", "").replace("\t", "") != "{}":
+                raise EditRefused("The manifest's 'assets' holds comments only: add the files to it by hand.")
+            result = text[:start] + _render({bundle: wanted}, _indent_at(text, key), nl) + text[end:]
+        elif bundle_key is None:
+            result = _insert_key(text, value, bundle, wanted)
+        elif not isinstance(bundle_value, ast.List):
+            raise EditRefused(f"The manifest's {bundle!r} assets are not a written list: add the files by hand.")
+        else:
+            result = text
+            for entry in wanted:
+                _key, located = _dict_item(_manifest_dict(result), "assets")
+                bundle_key, bundle_value = _dict_item(located, bundle)  # type: ignore[arg-type]
+                result = _insert_in_list(result, bundle_key, bundle_value, entry,  # type: ignore[arg-type]
+                                         len(bundle_value.elts), repr(bundle))  # type: ignore[union-attr]
+    try:
+        again = manifest_of(result)
+    except EditRefused:
+        again = None
+    if again != {**manifest, "assets": {**assets, bundle: [*current, *wanted]}}:
+        raise EditRefused(f"{MANIFEST} could not be edited exactly: add {', '.join(wanted)} to its assets by hand.")
+    return result
 
 
 # ------------------------------------------------------------ access CSV

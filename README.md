@@ -29,6 +29,9 @@ The manual is the [wiki](https://github.com/divengine/turbodoo/wiki).
   model and Add fields change an existing module only after showing the diff, and only if the files are
   still as previewed. ([New Odoo Module](https://github.com/divengine/turbodoo/wiki/New-Odoo-Module),
   [Add Models and Fields](https://github.com/divengine/turbodoo/wiki/Add-Models-and-Fields))
+- **Controllers and OWL components**: File > Add controller (a route with its type, auth and methods) and
+  Add OWL component (script, template, style, the manifest's assets, optionally a client action with its
+  menu), for Odoo 19 and 20, with the same diff preview and stale-file refusal.
 - **Understanding a code base**: `turbodoo addons` reads every manifest without running it;
   Window > Odoo models (and `turbodoo models`) shows each model's fields, extensions and relations across
   the addons, from the source. ([Addon Inventory](https://github.com/divengine/turbodoo/wiki/Addon-Inventory),

@@ -2,7 +2,8 @@
 """Read an Odoo module's files for ``turbodoo.core.odoo_edit``, and apply its plans only to the files previewed.
 
 - ``read_module(module)`` returns the module's manifest, package files, models, access CSVs and XML, each
-  exactly as on disk (``turbodoo.services.files.read_source``).
+  exactly as on disk (``turbodoo.services.files.read_source``); with ``static=True`` also the scripts,
+  templates and styles of ``static/src`` (Add OWL component refuses files and templates that exist).
 - ``apply(module, plan)`` first checks every file: an edited one must still hash to the text that was
   previewed, a new one must still not exist, and none may lead outside the module; anything else is refused
   (``StaleFile``, ``RadError``) before one byte is written. Each text is parsed again
@@ -23,6 +24,7 @@ from turbodoo.services.files import FileProblem, Stamp, read_source, write_sourc
 
 MANIFEST = odoo_edit.MANIFEST
 _SKIP = {"__pycache__", "static", "i18n", "node_modules", ".git"}
+_STATIC = (".js", ".xml", ".scss", ".css")
 MAX_FILES = 400  # a module's own files read for a plan
 MAX_SCAN = 3000  # Python files read to list the dependencies' models
 
@@ -46,7 +48,9 @@ def module_of(path: Path, stop: Path | None = None) -> Path | None:
     return None
 
 
-def _wanted(relative: PurePosixPath) -> bool:
+def _wanted(relative: PurePosixPath, static: bool = False) -> bool:
+    if static and relative.parts[:2] == ("static", "src") and relative.suffix in _STATIC:
+        return not any(part in _SKIP - {"static"} or part.startswith(".") for part in relative.parts)
     if any(part in _SKIP or part.startswith(".") for part in relative.parts):
         return False
     if len(relative.parts) == 1:
@@ -54,14 +58,15 @@ def _wanted(relative: PurePosixPath) -> bool:
     return relative.suffix in (".py", ".xml", ".csv")
 
 
-def read_module(module: Path) -> dict[str, str]:
-    """The module's files a plan may read or edit: path relative to ``module`` -> exact text."""
+def read_module(module: Path, *, static: bool = False) -> dict[str, str]:
+    """The module's files a plan may read or edit: path relative to ``module`` -> exact text; ``static``: with
+    the files of ``static/src``."""
     if not (module / MANIFEST).is_file():
         raise RadError(f"{module} has no {MANIFEST}: it is not an Odoo module.")
     files: dict[str, str] = {}
     for path in sorted(module.rglob("*")):
         relative = PurePosixPath(path.relative_to(module).as_posix())
-        if not _wanted(relative) or not path.is_file() or path.is_symlink():
+        if not _wanted(relative, static) or not path.is_file() or path.is_symlink():
             continue
         if len(files) >= MAX_FILES:
             raise RadError(f"{module.name} has more than {MAX_FILES} source files: not read for a plan.")
