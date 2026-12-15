@@ -595,6 +595,12 @@ LIST_MODULES  = OperationSpec("instances.modules",
                               permission=PermissionKey("ir.module.module", "search_read"))
 ```
 
+Window > Odoo models from an instance (#36, `turbodoo.services.livemodels`) declares its own:
+`LIVE_MODELS` (`models.live`, `ir.model` `search_read` with the owning `modules`) and `FIELD_MODULES`
+(`models.live.field_modules`, `ir.model.fields` `search_read`, Settings rights in Odoo 19 and 20); a
+model's fields go through `list_fields(model)`. When `search_count` on the operation's model is refused,
+its `search_read` is recorded as denied too, so the next request is refused by the gate without a call.
+
 ### 9.2 `require()`, in order
 
 1. `mutating`: always `REFUSE` with `READ_ONLY` in this version.

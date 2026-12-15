@@ -48,6 +48,7 @@ class FieldDecl:
     inverse: str | None = None
     string: str | None = None
     delegate: bool = False
+    groups: str | None = None       # ``groups=``: users outside them do not see the field (``fields_get``)
 
     @property
     def relational(self) -> bool:
@@ -78,6 +79,8 @@ class FieldDecl:
                 data[key] = value
         if self.delegate:
             data["delegate"] = True
+        if self.groups is not None:
+            data["groups"] = self.groups
         return data
 
 
@@ -200,7 +203,7 @@ def _field(target: ast.Name, call: ast.Call, kind: str, columns: _Columns) -> Fi
     delegate = isinstance(kw.get("delegate"), ast.Constant) and kw["delegate"].value is True
     return FieldDecl(target.id, kind, target.lineno, columns(target.lineno, target.col_offset), comodel,
                      inverse_name, _text(kw.get("related")), _method(kw.get("compute")),
-                     _method(kw.get("inverse")), string, delegate)
+                     _method(kw.get("inverse")), string, delegate, _text(kw.get("groups")))
 
 
 def _names(value: object) -> tuple[str, ...] | None:

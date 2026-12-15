@@ -44,11 +44,11 @@ has as a deploy key with write access.
 
 ## What the binaries carry
 
-The standalone binary carries Python, Textual and debugpy (the debugger runs from it). The Python language
+The standalone binary carries Python, Textual, debugpy (the debugger runs from it) and aiohttp (the web mode, `--web`, serves from it). The Python language
 server, basedpyright, is not inside: the binary uses the one in the configured interpreter's environment
 or on the `PATH` (`pip install basedpyright`). The Python package with its extra,
 `uv tool install 'turbodoo[python]'`, brings both.
 
 The binaries bundle Turbodoo's dependencies, each under its own licence: Python (PSF), Textual and Rich
-(MIT), TurboFrame (GPL-3.0-or-later), textual-vision (Apache-2.0), pygls (Apache-2.0) and lsprotocol (MIT), the tree-sitter grammars (MIT) and debugpy
+(MIT), TurboFrame (GPL-3.0-or-later), aiohttp (Apache-2.0) with its dependencies, textual-vision (Apache-2.0), pygls (Apache-2.0) and lsprotocol (MIT), the tree-sitter grammars (MIT) and debugpy
 (MIT). Turbodoo itself is GPL-3.0-or-later.

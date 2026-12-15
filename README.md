@@ -29,6 +29,10 @@ The manual is the [wiki](https://github.com/divengine/turbodoo/wiki).
   model and Add fields change an existing module only after showing the diff, and only if the files are
   still as previewed. ([New Odoo Module](https://github.com/divengine/turbodoo/wiki/New-Odoo-Module),
   [Add Models and Fields](https://github.com/divengine/turbodoo/wiki/Add-Models-and-Fields))
+- **Controllers and OWL components**: File > Add controller (a route with its type, auth and methods) and
+  Add OWL component (script, template, style, the manifest's assets, optionally a client action with its
+  menu), for Odoo 19 and 20, with the same diff preview and stale-file refusal.
+  ([Controllers and OWL Components](https://github.com/divengine/turbodoo/wiki/Controllers-and-OWL-Components))
 - **Understanding a code base**: `turbodoo addons` reads every manifest without running it;
   Window > Odoo models (and `turbodoo models`) shows each model's fields, extensions and relations across
   the addons, from the source. ([Addon Inventory](https://github.com/divengine/turbodoo/wiki/Addon-Inventory),
@@ -41,10 +45,14 @@ The manual is the [wiki](https://github.com/divengine/turbodoo/wiki).
   never written to a file; read-only inspection of a running Odoo.
   ([Workspaces](https://github.com/divengine/turbodoo/wiki/Workspaces),
   [Connections and Instances](https://github.com/divengine/turbodoo/wiki/Connections-and-Instances))
+- **Live models**: in Window > Odoo models, Ctrl+E reads the models of an instance with a JSON-2 route
+  (`ir.model`, and a model's fields when it is unfolded), alone or compared with the folder: what only the
+  source has (a module not installed or not upgraded), what only the instance has, and what the instance
+  refused to say, marked apart. Read-only: no record is read, nothing is written.
+  ([Odoo Models](https://github.com/divengine/turbodoo/wiki/Odoo-Models))
 
-Planned and not here yet: a live models adapter from a running instance, JavaScript and XML language
-servers, controllers and OWL scaffolding, an encrypted vault for secrets, environment comparison and
-migration assistance.
+Planned and not here yet: JavaScript and XML language servers, an encrypted vault for secrets, environment
+comparison and migration assistance.
 
 ## Install
 
@@ -93,8 +101,9 @@ scenarios are in [docs/acceptance-catalogue.md](docs/acceptance-catalogue.md) an
 [docs/acceptance-testing.md](docs/acceptance-testing.md); CI runs them on every change. The contract for
 workspaces, instances, routes and capabilities is
 [docs/architecture/targets-and-capabilities.md](docs/architecture/targets-and-capabilities.md). Releases
-follow [releases/README.md](releases/README.md); the wiki's pictures are made by `tools/wiki_shots.py` and
-`tools/screencast.py`.
+follow [releases/README.md](releases/README.md); the pictures of the wiki and of `docs/images` are made by
+`tools/wiki_shots.py` and `tools/screencast.py`, on synthetic demo addons, and checked to show no local path, user
+name or Git identity (`TURBODOO_SHOTS_TMP=/var/tmp` where /tmp is short of space).
 
 ## License
 
