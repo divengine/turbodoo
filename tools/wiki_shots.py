@@ -396,6 +396,71 @@ async def add_model(addons: Path) -> None:
         await pilot.press("escape")
 
 
+async def controllers(addons: Path) -> None:
+    """File > Add controller and Add OWL component (a client action), each with its diff."""
+    app = app_on(addons / "library")
+    async with app.run_test(size=(140, 44)) as pilot:
+        await until(pilot, lambda: "type to filter" in screen(app))
+        await pilot.press("alt+f", "t")
+        await until(pilot, lambda: "/library/hello" in screen(app))
+        await settle(pilot, 4)
+        save(app, "add-controller")
+        await pilot.press("enter")
+        await until(pilot, lambda: "files still as shown" in screen(app))
+        save(app, "add-controller-diff")
+        await pilot.press("escape")
+        await settle(pilot, 4)
+        await pilot.press("alt+f", "w")
+        await until(pilot, lambda: "Assets bundle" in screen(app))
+        await pilot.press("alt+n", *"book_dashboard", "alt+o", "a")  # Options: a client action
+        await settle(pilot, 4)
+        save(app, "add-component")
+        await pilot.press("enter")
+        await until(pilot, lambda: "files still as shown" in screen(app))
+        save(app, "add-component-diff")
+        await pilot.press("escape")
+
+
+async def live_models(addons: Path) -> None:
+    """Window > Odoo models compared with an instance: the tests' fake JSON-2 server, its key and its data."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+    from fake_odoo import KEY, FakeOdoo
+
+    write_addon(addons / MEMBER_PARTNER, {
+        "__manifest__.py": "{'name': 'Library partner', 'depends': ['base']}\n",
+        "__init__.py": "from . import models\n", "models/__init__.py": "from . import res_partner\n",
+        "models/res_partner.py": PARTNER_LEVEL})
+    server = FakeOdoo()
+    try:
+        settings = addons / ".turbodoo" / "settings.json"
+        settings.parent.mkdir(exist_ok=True)
+        settings.write_text(json.dumps({"schema": 1, "instances": {"dev": {"database": "library", "routes": [
+            {"name": "api", "kind": "json2", "url": server.url,
+             "credential": {"provider": "session", "account": "admin"}}]}}}), encoding="utf-8")
+        app = app_on(addons)
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: "type to filter" in screen(app))
+            await pilot.press("alt+w", "m")
+            await until(pilot, lambda: "3 defined" in screen(app) and "Models:" in screen(app))
+            await pilot.press("ctrl+e")
+            await until(pilot, lambda: "dev: compared with the folder" in screen(app))
+            await pilot.press("down")
+            await settle(pilot, 4)
+            save(app, "odoo-models-source")
+            await pilot.press("enter")
+            await until(pilot, lambda: "API key or password" in screen(app))
+            await pilot.press(*KEY, "enter")
+            await until(pilot, lambda: "Instance dev:" in screen(app))
+            await pilot.press("f5", "home", "down", "right", "down", "right")  # zoomed; res.partner unfolded
+            await until(pilot, lambda: "Only in the instance (" in screen(app))
+            await pilot.press("right", "down", "right")  # onto its first row, then Fields, unfolded
+            await until(pilot, lambda: "library_level" in screen(app))
+            await settle(pilot, 10)
+            save(app, "odoo-models-live")
+    finally:
+        server.close()
+
+
 async def models_window(addons: Path) -> None:
     app = app_on(addons)
     async with app.run_test(size=SIZE) as pilot:
@@ -737,9 +802,19 @@ async def debug_odoo(addons: Path) -> None:
                        stdout=subprocess.DEVNULL)
 
 
+MEMBER_PARTNER = "library_partner"  # extends res.partner, for the comparison with an instance
+PARTNER_LEVEL = '''from odoo import fields, models
+
+
+class ResPartner(models.Model):
+    _inherit = "res.partner"
+
+    library_level = fields.Integer()
+'''
 DATABASE = "turbodoo_debug_demo"
-SHOTS = [desktop, addons_explorer, new_module, add_model, add_fields, models_window, frontend, completion,
-         debugging, workspace, colors, explorer, git, python_intelligence, debug_odoo]
+SHOTS = [desktop, addons_explorer, new_module, add_model, add_fields, controllers, models_window, live_models,
+         frontend, completion, debugging, workspace, colors, explorer, git, python_intelligence,
+         debug_odoo]
 
 
 async def run(names: set[str], base: Path) -> None:

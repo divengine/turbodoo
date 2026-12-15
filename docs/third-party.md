@@ -46,10 +46,11 @@ so none is stated here.
 
 ## Dependencies (not copied)
 
-- [TurboFrame](https://github.com/divengine/turboframe) v0.3.0, pinned to its tag's commit
-  `8d0a3a4bb66db4bc858cf4437478d0a414a07ee3`, with its `lsp` extra (pygls, the range Turbodoo already had)
+- [TurboFrame](https://github.com/divengine/turboframe) v0.5.1, pinned to its tag's commit
+  `f512d87f57efa531f584106db060caa74f1caf6f`, with its `lsp` extra (pygls, the range Turbodoo already had)
   and its `web` extra (aiohttp, Apache-2.0): GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer
-  does not watch folders.
+  does not watch folders. Nor are `console` and `hosted`: Turbodoo offers neither the console nor the hosted
+  web mode.
   - The process lifecycle: `turboframe.process` starts, tracks, runs (`communicate`: the shell routes) and stops
     the processes Turbodoo starts (git, the language server, the debugger, the shell routes), with
     `quiet_env` (no prompts or pagers), `command_line` (the debugger's shown command line) and
@@ -67,7 +68,8 @@ so none is stated here.
     Odoo's masks, the results along the bottom), `turboframe.ui.completion` and `turboframe.files` (reading and
     atomic saving), `turboframe.config.JsonStore` (`services/preferences.py`, the same file).
   - The Explorer: `turboframe.ui.explorer` (`tui/explorer.py`: Python files unfold into Odoo models, fields and
-    methods, addons are marked; `tui/explorer_ops.py`: Add model and Add fields in its local menu).
+    methods, addons are marked; `tui/explorer_ops.py`: Add model, Add fields, Add controller and Add OWL
+    component in its local menu).
   - Git: `turboframe.git` and `turboframe.ui.git` (`tui/git.py`: `GIT_FEATURES = frozenset()`, so only reading,
     staging, unstaging and new commits are offered), the diff viewer `turboframe.ui.diffview` (Turbodoo's
     preferences and editor colours).

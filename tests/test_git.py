@@ -72,6 +72,8 @@ async def test_turbodoos_git_offers_no_destructive_or_remote_operation(repo):
         offered = {int(i.command) for i in app.git_menu(changes).items if hasattr(i, "command")}
         assert offered and not offered & destructive, offered
         changes.git_tree.focus()
+        await wait_for(pilot, lambda: "Space stage/unstage" in app.status_line.hint(0), what="the hint")
+        assert "discard" not in app.status_line.hint(0)  # the status line offers only what there is
         await pilot.press("delete")  # TurboFrame's discard key: not offered
         await pilot.press("space")  # stage: what comes after the delete, once it is done
         await wait_for(pilot, lambda: changes.status.area("staged"), timeout=15, what="the file staged")
@@ -86,6 +88,8 @@ async def test_turbodoos_git_offers_no_destructive_or_remote_operation(repo):
 
         history = await app.open_git(GitHistoryWindow)
         await wait_for(pilot, lambda: history.chosen_commit is not None, timeout=15, what="a commit")
+        await wait_for(pilot, lambda: "Enter its diff" in app.status_line.hint(0), what="the history's hint")
+        assert "branch" not in app.status_line.hint(0)
         offered = {int(i.command) for i in app.git_menu(history).items if hasattr(i, "command")}
         assert offered and not offered & destructive, offered
 

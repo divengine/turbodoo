@@ -358,7 +358,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             status.set_hint(OutlineWindow.HINT)
         elif isinstance(active, (LocationsWindow, CallStackWindow, VariablesWindow)) and getattr(active, "HINT", None):
             status.set_hint(self.debug_hint() or active.HINT)
-        elif isinstance(active, (_GitWindow, DiffWindow, ModelsWindow, InstanceWindow)):
+        elif isinstance(active, (_GitWindow, DiffWindow)):
+            status.set_hint(active.hint())  # what GIT_FEATURES offers, not the class's whole list
+        elif isinstance(active, (ModelsWindow, InstanceWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
             status.set_hint(WelcomeWindow.HINT)
