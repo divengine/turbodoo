@@ -46,8 +46,8 @@ so none is stated here.
 
 ## Dependencies (not copied)
 
-- [TurboFrame](https://github.com/divengine/turboframe) v0.5.1, pinned to its tag's commit
-  `f512d87f57efa531f584106db060caa74f1caf6f`, with its `lsp` extra (pygls, the range Turbodoo already had)
+- [TurboFrame](https://github.com/divengine/turboframe) v0.5.3, pinned to its tag's commit
+  `d05cba11e72ecc43b9055d7541b666fe56e56a14`, with its `lsp` extra (pygls, the range Turbodoo already had)
   and its `web` extra (aiohttp, Apache-2.0): GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer
   does not watch folders. Nor are `console` and `hosted`: Turbodoo offers neither the console nor the hosted
   web mode.
