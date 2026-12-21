@@ -120,8 +120,8 @@ from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
 from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
 from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
 from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
-from turbodoo.tui.odoo_shell import (CM_ODOO_SHELL, SHELL_COMMANDS, OdooShellMixin, OdooShellWindow,
-                                     console_has_keyboard, console_hint)
+from turbodoo.tui.odoo_shell import (CM_INSTANCE_SHELL, CM_ODOO_SHELL, SHELL_COMMANDS, OdooShellMixin,
+                                     OdooShellWindow, console_has_keyboard, console_hint)
 
 (CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND_IN_FILES, CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL,
  CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n for n in range(1, 12))
@@ -298,7 +298,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     MenuItem(_("~W~orkspace..."), CM_WORKSPACE),
                     MenuItem(_("~M~anage connections..."), CM_CONNECTIONS),
                     Separator(),
-                    MenuItem(_("~I~nspect instance..."), CM_INSPECT)),
+                    MenuItem(_("~I~nspect instance..."), CM_INSPECT),
+                    *([MenuItem(_("Odoo ~s~hell..."), CM_INSTANCE_SHELL)] if self.console_offered() else [])),
             SubMenu(_("~W~indow"),
                     MenuItem(_("~E~xplorer"), CM_EXPLORER, "Ctrl+B"),
                     MenuItem(_("~O~utline"), CM_OUTLINE, "Alt+L"),

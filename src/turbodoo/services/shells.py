@@ -23,6 +23,11 @@ script prints one line, ``@@TURBODOO@@`` and JSON: the version (``odoo.release``
 (``env.cr.dbname``) and the user (``env.uid``, the superuser in a shell: U7), or a page of modules. It
 reads; it never writes or commits.
 
+**With a terminal** (``argv(target, terminal=True)``: Instances > Odoo shell, only on a route whose settings say
+``interactive``, docs/architecture/console.md, 3): the same argument list without ``--log-level``, with ``docker
+exec -it``, ``docker compose exec`` without ``-T`` and ``ssh -t``. The user types in Odoo's shell; when it ends, the
+session ends: nothing runs behind it. ``terminal_environment`` keeps prompts and pagers.
+
 The program gets Turbodoo's environment without the credential variables the settings or the command name
 (``Target.hidden_variables``), no secret in its arguments (shell routes have none: provider ``system``),
 dies with Turbodoo (``turboframe.process``) and is killed after the route's timeout. It never
@@ -79,22 +84,29 @@ class ShellAdapter(Adapter):
 
     program = "odoo-bin"
 
-    def argv(self, target: Target) -> list[str]:
+    def argv(self, target: Target, *, terminal: bool = False) -> list[str]:
+        """The program and its arguments: for a probe, or with ``terminal`` for the user on a terminal."""
         raise NotImplementedError
 
-    def shell_args(self, target: Target) -> list[str]:
-        """``shell -d DB [-c CONFIG]``: the database is the instance's, never chosen here."""
+    def shell_args(self, target: Target, *, terminal: bool = False) -> list[str]:
+        """``shell -d DB [-c CONFIG]``: the database is the instance's, never chosen here. A probe's output is
+        quiet (``--log-level=warn``); a terminal's shows what Odoo says."""
         args = ["shell", "-d", target.instance.database or ""]
         if target.route.config:
             args += ["-c", self.path(target, target.route.config)]
-        return args + ["--log-level=warn"]
+        return args if terminal else args + ["--log-level=warn"]
 
     def path(self, target: Target, value: str) -> str:
         return value
 
     def environment(self, target: Target) -> dict[str, str]:
         """Turbodoo's environment without the route's credential variables, with prompts and pagers off."""
-        return children.quiet_env({k: v for k, v in os.environ.items() if k not in target.hidden_variables})
+        return children.quiet_env(self.terminal_environment(target))
+
+    def terminal_environment(self, target: Target) -> dict[str, str]:
+        """Turbodoo's environment without the route's credential variables: for a terminal, prompts and pagers
+        stay."""
+        return {k: v for k, v in os.environ.items() if k not in target.hidden_variables}
 
     def failure(self, target: Target, code: int, stderr: str):
         """The exit code and the last line of stderr, as a problem of this route."""
@@ -173,27 +185,29 @@ class OdooShellAdapter(ShellAdapter):
             path = target.root / path
         return str(path)
 
-    def argv(self, target: Target) -> list[str]:
+    def argv(self, target: Target, *, terminal: bool = False) -> list[str]:
         route = target.route
         program = [self.path(target, route.python)] if route.python else []
-        return [*program, self.path(target, route.odoo_bin or "odoo-bin"), *self.shell_args(target)]
+        return [*program, self.path(target, route.odoo_bin or "odoo-bin"), *self.shell_args(target, terminal=terminal)]
 
 
 class DockerAdapter(ShellAdapter):
-    """``odoo shell`` in a container: ``docker exec -i`` or ``docker compose exec -T``, never with a terminal."""
+    """``odoo shell`` in a container: ``docker exec -i`` or ``docker compose exec -T`` for a probe, with a terminal
+    (``-it``, no ``-T``) only for Instances > Odoo shell."""
 
     kind = RouteKind.DOCKER_EXEC
     program = "docker"
 
-    def argv(self, target: Target) -> list[str]:
+    def argv(self, target: Target, *, terminal: bool = False) -> list[str]:
         route = target.route
-        shell = [route.odoo_bin or "odoo", *self.shell_args(target)]  # paths inside the container, as written
+        shell = [route.odoo_bin or "odoo", *self.shell_args(target, terminal=terminal)]  # paths inside, as written
         if route.container:
-            return ["docker", "exec", "-i", route.container, *shell]
+            return ["docker", "exec", "-it" if terminal else "-i", route.container, *shell]
         compose = Path(route.compose_file or "docker-compose.yml")
         if not compose.is_absolute() and target.root is not None:
             compose = target.root / compose
-        return ["docker", "compose", "-f", str(compose), "exec", "-T", route.service or "odoo", *shell]
+        return ["docker", "compose", "-f", str(compose), "exec", *([] if terminal else ["-T"]),
+                route.service or "odoo", *shell]
 
     def failure(self, target: Target, code: int, stderr: str):
         line = _last_line(stderr)
@@ -211,14 +225,14 @@ class SshAdapter(ShellAdapter):
     kind = RouteKind.SSH
     program = "ssh"
 
-    def argv(self, target: Target) -> list[str]:
+    def argv(self, target: Target, *, terminal: bool = False) -> list[str]:
         route = target.route
-        argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-T"]
+        argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-t" if terminal else "-T"]
         if route.port:
             argv += ["-p", str(route.port)]
         if route.user:
             argv += ["-l", route.user]
-        remote = shlex.join([route.odoo_bin or "odoo-bin", *self.shell_args(target)])
+        remote = shlex.join([route.odoo_bin or "odoo-bin", *self.shell_args(target, terminal=terminal)])
         return [*argv, "--", route.host or "", remote]
 
     def failure(self, target: Target, code: int, stderr: str):

@@ -234,3 +234,52 @@ async def test_the_users_global_instance_needs_no_workspace_trust(tmp_path: Path
     store.save_instance(found.opened, mine, SettingsScope.GLOBAL)
     found.reload(store.open_run(tmp_path).value)
     assert (await found.info("mine")).value.routes[0].problem is None
+
+
+# ---------------------------------------------------------------- an Odoo shell on a terminal (Instances > Odoo shell)
+def test_with_a_terminal_each_route_attaches_one_and_drops_the_probe_s_quiet_option(tmp_path: Path):
+    from turbodoo.services.routes import Target
+
+    instance = parse_instance("dev", {"database": "acme_dev", "routes": list(ROUTES.values())}).value
+    local, box, compose, ssh = instance.routes
+    assert OdooShellAdapter().argv(Target(instance, local, tmp_path), terminal=True) == [
+        str(tmp_path / "bin/odoo-bin"), "shell", "-d", "acme_dev", "-c", str(tmp_path / "odoo.conf")]
+    assert DockerAdapter().argv(Target(instance, box, tmp_path), terminal=True) == [
+        "docker", "exec", "-it", "acme-odoo-1", "odoo", "shell", "-d", "acme_dev", "-c", "/etc/odoo/odoo.conf"]
+    assert DockerAdapter().argv(Target(instance, compose, tmp_path), terminal=True) == [
+        "docker", "compose", "-f", str(tmp_path / "docker-compose.yml"), "exec", "odoo", "odoo", "shell", "-d",
+        "acme_dev"]
+    argv = SshAdapter().argv(Target(instance, ssh, tmp_path), terminal=True)
+    assert argv[:10] == ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-t", "-p", "2222", "-l", "odoo"]
+    assert shlex.split(argv[12]) == ["/opt/odoo dir/odoo-bin", "shell", "-d", "acme_dev"]
+
+
+def test_interactive_is_an_explicit_true_on_shell_routes_only_and_is_written_back_only_when_true():
+    from turbodoo.core.instances import dump_route
+
+    shell = parse_instance("dev", {"database": "d", "routes": [{**ROUTES["box"], "interactive": True}]}).value
+    assert shell.routes[0].interactive and dump_route(shell.routes[0])["interactive"] is True
+    plain = parse_instance("dev", {"database": "d", "routes": [ROUTES["box"]]}).value
+    assert not plain.routes[0].interactive and "interactive" not in dump_route(plain.routes[0])
+    for value in ("yes", 1, None):
+        outcome = parse_instance("dev", {"database": "d", "routes": [{**ROUTES["box"], "interactive": value}]})
+        assert not outcome.ok and "interactive is true or false" in outcome.problems[0].message
+    http = parse_instance("dev", {"database": "d", "routes": [{"name": "api", "kind": "json2",
+                                                               "url": "https://erp.example.com", "interactive": True}]})
+    assert not http.ok and "unknown settings" in http.problems[0].message
+
+
+async def test_an_odoo_shell_opens_only_on_an_interactive_shell_route_of_a_trusted_workspace(tmp_path: Path):
+    routes = [{**ROUTES["local"], "interactive": True}, ROUTES["box"]]
+    (tmp_path / "t").mkdir()
+    (tmp_path / "u").mkdir()
+    trusted = inspector(tmp_path / "t", routes)
+    assert [(i.name, r.name) for i, r in trusted.shell_routes()] == [("dev", "local")]
+    target = await trusted.shell_target("dev", "local")
+    assert target.ok and target.value.route.name == "local"
+    for route, code in (("box", ErrorCode.UNSUPPORTED), ("api", ErrorCode.UNSUPPORTED), ("nope", ErrorCode.NO_ROUTE)):
+        refused = await trusted.shell_target("dev", route)
+        assert not refused.ok and refused.problems[0].code is code, route
+    untrusted = inspector(tmp_path / "u", routes, trusted=False)
+    refused = await untrusted.shell_target("dev", "local")
+    assert not refused.ok and refused.problems[0].code is ErrorCode.NOT_TRUSTED
