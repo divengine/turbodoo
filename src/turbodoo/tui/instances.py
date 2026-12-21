@@ -30,29 +30,38 @@ PAGE = 200
 
 
 class PickDialog(Dialog):
-    """Which instance to inspect."""
+    """Which instance to inspect (or, with its own title and button, which route opens an Odoo shell)."""
 
     DEFAULT_CSS = """
     PickDialog { width: 70; height: 16; }
     PickDialog .pk-list { height: 1fr; }
     """
 
-    def __init__(self, names: list[str], rows: list[str]) -> None:
-        super().__init__(title=_("Inspect instance"))
+    def __init__(self, names: list, rows: list[str], *, title: str | None = None, button: str | None = None,
+                 label: str | None = None) -> None:
+        super().__init__(title=title or _("Inspect instance"))
+        self.button = button or _("~I~nspect")
+        self.label = label or _("~I~nstance")
         self.names = names
         self.list = PickList(rows)
-        self.chosen: str | None = None
+        self.chosen = None
 
     def compose_content(self) -> ComposeResult:
-        yield Label(_("~I~nstance"), link=self.list)
+        yield Label(self.label, link=self.list)
         with Vertical(classes="pk-list"):
             yield self.list
         with Horizontal(classes="dlg-buttons"):
-            yield Button(_("~I~nspect"), Command.OK, is_default=True, id="ok")
+            yield Button(self.button, Command.OK, is_default=True, id="ok")
             yield Button(_("Cancel"), Command.CANCEL, id="cancel")
 
     def on_mount(self) -> None:
         self.call_after_refresh(self.list.focus)
+
+    def on_list_viewer_item_selected(self, message) -> None:
+        """Enter (or Space) on a row chooses it, as the default button would."""
+        message.stop()
+        if self.valid(Command.OK):
+            self.end_modal(Command.OK)
 
     def valid(self, command: Command) -> bool:
         if command == Command.OK:

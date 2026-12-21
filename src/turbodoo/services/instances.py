@@ -25,7 +25,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 
 from turbodoo.core.capabilities import PRIMARY, CapabilityReport, Evidence, EvidenceKind, Finding, State
-from turbodoo.core.instances import CredentialProvider, InstanceDef, RouteDef, RouteKind, credential_plan
+from turbodoo.core.instances import (SHELL_ROUTES, CredentialProvider, InstanceDef, RouteDef, RouteKind,
+                                     credential_plan)
 from turbodoo.core.problems import ErrorCode, Outcome, Problem
 from turbodoo.core.sessions import (
     INSTANCE_INFO,
@@ -223,6 +224,39 @@ class Inspector:
             return Outcome.failure(*secret.problems)
         return Outcome.success(Target(instance, route, self.opened.root, secret.value, self.timeout,
                                       self._hidden_variables()))
+
+    # ------------------------------------------------------------ an Odoo shell on a terminal
+    def shell_routes(self) -> list[tuple[InstanceDef, RouteDef]]:
+        """Every route whose settings allow Instances > Odoo shell (``"interactive": true``), in the settings'
+        order; whether each may run here is ``shell_target``'s to say."""
+        return [(instance, route) for instance in self.opened.workspace.instances.values() for route in instance.routes
+                if route.kind in SHELL_ROUTES and route.interactive]
+
+    async def shell_target(self, name: str, route_name: str) -> Outcome[Target]:
+        """The route ready for an Odoo shell on a terminal (docs/architecture/console.md, 3.1), or why not: the
+        route is a shell route, its settings say ``interactive``, and its instance is the user's own or its
+        workspace is trusted. Nothing is started here."""
+        found = self.instance(name)
+        if not found.ok:
+            return Outcome.failure(*found.problems)
+        instance = found.value
+        route = next((r for r in instance.routes if r.name == route_name), None)
+        if route is None:
+            return Outcome.failure(Problem(ErrorCode.NO_ROUTE, f"{name} has no route named {route_name}",
+                                           instance=name, route=route_name))
+        if route.kind not in SHELL_ROUTES:
+            return Outcome.failure(Problem(ErrorCode.UNSUPPORTED, f"route {route_name} is a {route.kind.value} route: "
+                                           "an Odoo shell needs odoo_shell, docker_exec or ssh",
+                                           instance=name, route=route_name))
+        if not route.interactive:
+            return Outcome.failure(Problem(ErrorCode.UNSUPPORTED, f"route {route_name} does not allow an interactive "
+                                           "Odoo shell: its settings need \"interactive\": true",
+                                           instance=name, route=route_name, setting="interactive"))
+        if not self.trusted_for(name):
+            return Outcome.failure(Problem(ErrorCode.NOT_TRUSTED, f"route {route_name} runs a program named by the "
+                                           "workspace settings: trust this workspace first",
+                                           instance=name, route=route_name))
+        return await self.target(instance, route)
 
     def _refused(self, session: InstanceSession, route: RouteDef, error: RouteError) -> Problem:
         """Record a failure on its route only, redacted; a refused session secret is asked again next time."""

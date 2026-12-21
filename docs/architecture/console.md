@@ -71,9 +71,10 @@ The same argument list as the probes (`services/shells.py`), with a terminal and
 
 A confirmation names the instance, the route, the database and the whole command, and says: *"This shell runs as
 Odoo's superuser. What you do is undone when it ends, unless you call `env.cr.commit()`."* Cancel is the default
-button for `docker_exec` and `ssh`, and for `odoo_shell` when the database server is not on this machine.
+button on every route: an instance is not a development checkout.
 
-The window's title is `Odoo shell: INSTANCE (ROUTE)`.
+The window's title is `Odoo shell: INSTANCE (ROUTE)`. Instances > Manage connections has the setting too: the
+route dialog's *Interactive Odoo shell* box, shown for shell routes.
 
 ## 4. Run > Odoo shell...
 

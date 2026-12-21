@@ -348,3 +348,18 @@ async def test_two_instances_on_one_server_never_share_a_session_secret(tmp_path
         await task.wait()
         assert fake.seen == ["left-secret", "right-secret"]
         assert inspector.session("left") is not inspector.session("right")
+
+
+def test_the_route_dialog_writes_interactive_only_for_a_shell_route_whose_box_is_ticked():
+    from turbodoo.tui.connections import RouteDialog
+
+    shell = RouteDialog({"name": "box", "kind": "docker_exec", "container": "acme-odoo-1", "interactive": True},
+                        "acme", set())
+    assert shell.interactive.value == 1 and shell.data()["interactive"] is True
+    route, problems = shell.route()
+    assert problems == [] and route.interactive
+    shell.interactive.value = 0
+    assert "interactive" not in shell.data()
+    http = RouteDialog({"name": "api", "kind": "json2", "url": "https://erp.example.com"}, "acme", set())
+    http.interactive.value = 1  # hidden for an HTTP route, and never written for one
+    assert "interactive" not in http.data()

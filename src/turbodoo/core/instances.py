@@ -98,6 +98,7 @@ class RouteDef:
     host: str | None = None           # ssh
     user: str | None = None           # ssh: the login on the host (not a secret)
     port: int | None = None           # ssh
+    interactive: bool = False         # shell routes: Instances > Odoo shell may open an Odoo shell on a terminal
 
     @property
     def origin(self) -> str | None:
@@ -139,9 +140,9 @@ COMMON_ROUTE_KEYS = frozenset({"name", "kind", "credential"})
 ROUTE_KEYS = {
     RouteKind.JSON2: frozenset({"url", "insecure_http"}),
     RouteKind.LEGACY_RPC: frozenset({"url", "insecure_http"}),
-    RouteKind.ODOO_SHELL: frozenset({"python", "odoo_bin", "config"}),
-    RouteKind.DOCKER_EXEC: frozenset({"compose_file", "service", "container", "odoo_bin", "config"}),
-    RouteKind.SSH: frozenset({"host", "user", "port", "odoo_bin", "config"}),
+    RouteKind.ODOO_SHELL: frozenset({"python", "odoo_bin", "config", "interactive"}),
+    RouteKind.DOCKER_EXEC: frozenset({"compose_file", "service", "container", "odoo_bin", "config", "interactive"}),
+    RouteKind.SSH: frozenset({"host", "user", "port", "odoo_bin", "config", "interactive"}),
 }
 INSTANCE_KEYS = frozenset({"label", "database", "sources", "routes"})
 CREDENTIAL_KEYS = frozenset({"provider", "account", "variable"})
@@ -314,6 +315,11 @@ def _route(data: object, index: int, database: str | None, out: _Collector) -> R
                 out.bad(f"{where}.port", "port is a number from 1 to 65535", name)
                 port = None
             fields["port"] = port
+        interactive = data.get("interactive", False)
+        if not isinstance(interactive, bool):  # an interactive shell can write: only an explicit true allows it
+            out.bad(f"{where}.interactive", "interactive is true or false", name)
+            interactive = False
+        fields["interactive"] = interactive
     return RouteDef(name=name, kind=kind, credential=credential, **fields)
 
 
@@ -354,7 +360,8 @@ def parse_instance(name: str, data: object) -> Outcome[InstanceDef]:
     return Outcome.success(InstanceDef(name, database, label, tuple(sources), tuple(routes)))
 
 
-_ROUTE_ORDER = ("host", "user", "port", "container", "compose_file", "service", "python", "odoo_bin", "config")
+_ROUTE_ORDER = ("host", "user", "port", "container", "compose_file", "service", "python", "odoo_bin", "config",
+                "interactive")
 
 
 def dump_route(route: RouteDef) -> dict[str, object]:
@@ -367,7 +374,8 @@ def dump_route(route: RouteDef) -> dict[str, object]:
     else:
         for key in sorted(ROUTE_KEYS[route.kind], key=_ROUTE_ORDER.index):
             value = getattr(route, key)
-            if value is None or (route.kind is RouteKind.DOCKER_EXEC and key == "odoo_bin" and value == "odoo"):
+            if value is None or value is False or (route.kind is RouteKind.DOCKER_EXEC and key == "odoo_bin"
+                                                   and value == "odoo"):
                 continue
             data[key] = value
     ref = route.credential

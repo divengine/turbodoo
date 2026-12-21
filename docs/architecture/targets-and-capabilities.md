@@ -287,9 +287,9 @@ When routes report what they actually reach, a disagreement is
 |---|---|---|---|---|
 | `json2` | `url`, `insecure_http` | session, os_store, vault, env | no | `api.json2` |
 | `legacy_rpc` | `url`, `insecure_http`; `credential.account` required (a login) | session, os_store, vault, env | no | `api.legacy_rpc` |
-| `odoo_shell` | `odoo_bin` (a workspace path), `python` (optional, #12), `config` | system | yes | `odoo.shell` |
-| `docker_exec` | `compose_file` and `service`, or `container`; `odoo_bin` (default `odoo`); `config` | system | yes | `odoo.shell` |
-| `ssh` | `host`, `user`, `port`, `odoo_bin`, `config` | system (ssh-agent, ssh config) | yes | `odoo.shell` |
+| `odoo_shell` | `odoo_bin` (a workspace path), `python` (optional, #12), `config`, `interactive` | system | yes | `odoo.shell` |
+| `docker_exec` | `compose_file` and `service`, or `container`; `odoo_bin` (default `odoo`); `config`; `interactive` | system | yes | `odoo.shell` |
+| `ssh` | `host`, `user`, `port`, `odoo_bin`, `config`, `interactive` | system (ssh-agent, ssh config) | yes | `odoo.shell` |
 | `postgres` | refused: "direct database routes need an accepted database access policy first" | none | none | none |
 
 - The adapters of #12 build each program's arguments as an argument list,
@@ -303,6 +303,12 @@ When routes report what they actually reach, a disagreement is
   option such as `-oProxyCommand=...` (#12).
 - Turbodoo never stores an ssh password or a private key. The ssh route
   relies on the user's own ssh setup.
+- `interactive` (shell routes, default `false`): Instances > Odoo shell may
+  open an Odoo shell on a terminal through this route
+  ([console.md](console.md), 3). Only an explicit `true` allows it, since the
+  user can write to the database from that shell. Without it the route only
+  runs Turbodoo's read-only probes. It still needs a trusted workspace, or an
+  instance in the user's global settings.
 - `RouteDef.endpoint` names where a route goes, for people and for the
   secret slot. Examples: `https://erp.example.com`,
   `compose:docker-compose.yml#odoo`, `ssh://odoo@staging.example.com:2222`.
