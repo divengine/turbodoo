@@ -25,6 +25,9 @@ The manual is the [wiki](https://github.com/divengine/turbodoo/wiki).
 - **Debugging** through debugpy: breakpoints, steps, the call stack and variables, for a script or a local
   Odoo server on a database you name, after a confirmation that shows the whole command.
   ([Debugging](https://github.com/divengine/turbodoo/wiki/Debugging))
+- **Odoo shell**: Odoo's own `odoo-bin shell` in a window beside the editors, on a database you name
+  (Run > Odoo shell) or on an instance through a shell route you allowed (Instances > Odoo shell, also through
+  docker or ssh). Every key is the shell's until Ctrl+]. ([Odoo Shell](https://github.com/divengine/turbodoo/wiki/Odoo-Shell))
 - **Odoo RAD**: File > New Odoo module writes an Odoo 19 or 20 module after previewing every file; Add
   model and Add fields change an existing module only after showing the diff, and only if the files are
   still as previewed. ([New Odoo Module](https://github.com/divengine/turbodoo/wiki/New-Odoo-Module),

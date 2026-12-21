@@ -19,8 +19,8 @@ Odoo's own code and server (``python_intelligence``, ``debug_odoo``; ``completio
 one) need an Odoo Community checkout (``TURBODOO_SHOTS_ODOO``) and a Python with Odoo's requirements
 (``TURBODOO_SHOTS_ODOO_PYTHON``), both only read: the demo reaches them through links and a virtual
 environment of its own inside the temporary folder, so the pictures show the demo's paths. ``debug_odoo``
-also needs PostgreSQL's ``initdb`` and ``pg_ctl`` (on the PATH, in /usr/lib/postgresql/*/bin, or
-``TURBODOO_SHOTS_PG_BIN``): it runs a throwaway PostgreSQL of its own, on a socket in the temporary folder,
+and ``odoo_shell`` also need PostgreSQL's ``initdb`` and ``pg_ctl`` (on the PATH, in /usr/lib/postgresql/*/bin, or
+``TURBODOO_SHOTS_PG_BIN``): each runs a throwaway PostgreSQL of its own, on a socket in the temporary folder,
 and never connects to another server. Made on Linux (on Windows the temporary folder is in the profile).
 
 Needs rsvg-convert (librsvg) and the Liberation Mono font. Two fixes are applied to the SVG so that it
@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import getpass
 import html
 import json
@@ -234,7 +235,8 @@ def check_private(svg: str, name: str) -> None:
     text = text.replace("~/.pgpass", "")  # a hint of the Odoo dialog, not a path of this machine
     found = [t for t in private_texts() if t and (t.casefold() in text.casefold())]
     if found:
-        raise SystemExit(f"{name}: the picture shows {found}: not saved")
+        lines = [line.strip() for line in text.splitlines() if any(t.casefold() in line.casefold() for t in found)]
+        raise SystemExit(f"{name}: the picture shows {found}: not saved. On the lines:\n  " + "\n  ".join(lines))
 
 
 def save(app, name: str) -> None:
@@ -740,10 +742,12 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-async def debug_odoo(addons: Path) -> None:
-    """Odoo stopped at a breakpoint of a controller, on a throwaway PostgreSQL of the run's own."""
+@contextlib.contextmanager
+def throwaway_odoo(addons: Path, module: str, database: str):
+    """A PostgreSQL of the run's own (a socket in the temporary folder, no TCP: it never connects to another
+    server), a database ``database`` with ``module`` installed, and the Odoo configuration file that reaches it.
+    Yields (the Python setup, the configuration file); the server stops at the end."""
     base = addons.parent
-    module = write_addon(addons / "turbodoo_debug_demo", DEBUG_ADDON)
     setup_ = odoo_setup(addons)
     data, socket_dir, port = base / "pg", base / "pg-socket", free_port()
     socket_dir.mkdir()
@@ -758,9 +762,19 @@ async def debug_odoo(addons: Path) -> None:
                           f"data_dir = {base / 'odoo-data'}\n", encoding="utf-8")
         community = setup_.community
         paths = ",".join(str(p) for p in (addons, community / "addons"))
-        subprocess.run([str(setup_.python), str(community / "odoo-bin"), "-c", str(config), "-d", DATABASE,
-                        f"--addons-path={paths}", "-i", "turbodoo_debug_demo", "--stop-after-init",
+        subprocess.run([str(setup_.python), str(community / "odoo-bin"), "-c", str(config), "-d", database,
+                        f"--addons-path={paths}", "-i", module, "--stop-after-init",
                         "--http-interface=127.0.0.1", "--log-level=error"], check=True, cwd=community, timeout=900)
+        yield setup_, config
+    finally:
+        subprocess.run([pg_bin("pg_ctl"), "-D", str(data), "-m", "fast", "-w", "stop"], check=False,
+                       stdout=subprocess.DEVNULL)
+
+
+async def debug_odoo(addons: Path) -> None:
+    """Odoo stopped at a breakpoint of a controller, on a throwaway PostgreSQL of the run's own."""
+    module = write_addon(addons / "turbodoo_debug_demo", DEBUG_ADDON)
+    with throwaway_odoo(addons, "turbodoo_debug_demo", DATABASE) as (setup_, config):
         http_port = free_port()
         app = app_on(module / "controllers" / "main.py", python=setup_)
         async with app.run_test(size=SIZE) as pilot:
@@ -797,9 +811,39 @@ async def debug_odoo(addons: Path) -> None:
             await pilot.press("ctrl+f2")
             await until(pilot, lambda: "program reset" in screen(app), tries=1200)
             await app.lsp_stop()
-    finally:
-        subprocess.run([pg_bin("pg_ctl"), "-D", str(data), "-m", "fast", "-w", "stop"], check=False,
-                       stdout=subprocess.DEVNULL)
+
+
+async def odoo_shell(addons: Path) -> None:
+    """Run > Odoo shell on the demo's library database (a throwaway PostgreSQL of the run's own): the
+    confirmation, then a book created and counted in the shell, which is undone when the shell ends."""
+    with throwaway_odoo(addons, "library", SHELL_DATABASE) as (setup_, config):
+        app = app_on(addons / "library" / "models" / "library_book.py", python=setup_)
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: "class LibraryBook" in screen(app))
+            await pilot.press("alt+r", "h")
+            await until(pilot, lambda: "More arguments" in screen(app))
+            await pilot.press("alt+d", *SHELL_DATABASE, "alt+c", *str(config), "alt+a",
+                              *"--shell-interface=python --log-level=warn")
+            await pilot.press("enter")
+            await until(pilot, lambda: "Open an Odoo shell" in screen(app))
+            await settle(pilot, 6)
+            save(app, "odoo-shell-confirm")
+            await pilot.press("enter")
+            await until(pilot, lambda: ">>> " in screen(app), tries=1200)
+            # The shell starts by listing its variables, with where the odoo package really is (the checkout
+            # behind the demo's link): Ctrl+L, readline's clear-screen, as a user would.
+            await pilot.press("ctrl+l")
+            await until(pilot, lambda: "<module 'odoo'" not in screen(app), tries=200)
+            for line in ("book = env['library.book'].create({'name': 'Dune', 'pages': 412})", "book.summary",
+                         "env['library.book'].search_count([])"):
+                before = screen(app).count(">>> ")
+                await pilot.press(*line, "enter")
+                await until(pilot, lambda: screen(app).count(">>> ") > before, tries=600)
+            await settle(pilot, 6)
+            save(app, "odoo-shell")
+            await pilot.press(*"exit()", "enter")
+            await until(pilot, lambda: not app.running_shells(), tries=600)
+            await app.lsp_stop()
 
 
 MEMBER_PARTNER = "library_partner"  # extends res.partner, for the comparison with an instance
@@ -812,9 +856,10 @@ class ResPartner(models.Model):
     library_level = fields.Integer()
 '''
 DATABASE = "turbodoo_debug_demo"
+SHELL_DATABASE = "library_demo"
 SHOTS = [desktop, addons_explorer, new_module, add_model, add_fields, controllers, models_window, live_models,
          frontend, completion, debugging, workspace, colors, explorer, git, python_intelligence,
-         debug_odoo]
+         debug_odoo, odoo_shell]
 
 
 async def run(names: set[str], base: Path) -> None:
