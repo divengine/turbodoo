@@ -198,15 +198,17 @@ class ProgramDialog(_TargetDialog):
 
 
 class OdooDialog(_TargetDialog):
-    """Run > Odoo server: an Odoo server of the configured checkout, on one database the user names."""
+    """Run > Odoo server: an Odoo server of the configured checkout, on one database the user names. With
+    ``shell``, Run > Odoo shell: ``odoo-bin shell`` on that database, with the same checks."""
 
-    def __init__(self, setup, database: str, config: str, args: str, base: Path) -> None:
-        super().__init__(_("Odoo server"), _("Odoo: {path} · Python: {python}").format(
+    def __init__(self, setup, database: str, config: str, args: str, base: Path, *, shell: bool = False) -> None:
+        super().__init__(_("Odoo shell") if shell else _("Odoo server"), _("Odoo: {path} · Python: {python}").format(
             path=shown_path(setup.community) if setup.community else _("(none)"),
             python=shown_path(setup.python) if setup.python else _("(none)")))
         self.styles.height = 20
         self.setup = setup
         self.base = base
+        self.shell = shell
         self.database = _line(database)
         self.config = _line(config)
         self.args = _line(args)
@@ -217,7 +219,8 @@ class OdooDialog(_TargetDialog):
         yield self.database
         yield Label(_("~C~onfiguration file (optional: -c; passwords go there or in ~/.pgpass)"), link=self.config)
         yield self.config
-        yield Label(_("More ~a~rguments (e.g. -u my_module --dev xml)"), link=self.args)
+        yield Label(_("More ~a~rguments (e.g. --shell-interface python)") if self.shell else
+                    _("More ~a~rguments (e.g. -u my_module --dev xml)"), link=self.args)
         yield self.args
         yield Label(_("~W~orking directory (empty: the Community checkout)"), link=self.cwd)
         yield self.cwd
@@ -229,10 +232,16 @@ class OdooDialog(_TargetDialog):
         try:
             args = split_arguments(self.args.data, strict=True)  # bad quoting: a ValueError the dialog shows
             self.target = dbg.odoo_target(self.setup, self.database.data, config=self.path_of(self.config.data, self.base),
-                                          args=args, cwd=self.path_of(self.cwd.data, self.base))
+                                          args=args, cwd=self.path_of(self.cwd.data, self.base), shell=self.shell)
         except ValueError as exc:
             return self.problem(str(exc))
         return True
+
+
+def shell_warning() -> str:
+    """What the confirmation of an Odoo shell says first: Odoo's shell is the superuser, then a rollback."""
+    return _("this shell runs as Odoo's superuser. What you do is undone when it ends, unless you call "
+             "env.cr.commit().")
 
 
 class StartBox(MessageBox):
@@ -247,24 +256,33 @@ class StartBox(MessageBox):
 def confirm_start(target: Target, server: dbg.DatabaseServer | None = None) -> MessageBox:
     """What starts, before it starts: the target, the database's name and server, the configuration, the
     interpreter, where, and the whole command line. An Odoo server whose database server is remote or unverified
-    starts only on purpose: Cancel is the default button, and the other one says where it goes (or "anyway")."""
+    starts only on purpose: Cancel is the default button, and the other one says where it goes (or "anyway").
+    An Odoo shell (``target.shell``) also says that it runs as Odoo's superuser and what is kept."""
     lines = [_("Target: {title}").format(title=target.title)]
     if target.database:
-        lines += [_("Database name: {name} (-d and --db-filter: only this name)").format(name=target.database),
+        lines += [(_("Database name: {name} (-d: only this name)") if target.shell else
+                   _("Database name: {name} (-d and --db-filter: only this name)")).format(name=target.database),
                   _("Database server: {server}").format(server=server.shown if server else _("unverified")),
                   _("Configuration: {config}").format(config=server.config if server else _("unverified"))]
     lines += [_("Python: {path}").format(path=target.python),
               _("Working directory: {path}").format(path=target.directory),
               "", _("Command:"), target.shown]
     warnings = dbg.odoo_warnings(server) if server is not None else []
+    if target.shell:
+        warnings = [shell_warning(), *warnings]
     if warnings:
         lines += ["", *(_("WARNING: {text}").format(text=w) for w in warnings)]
-    buttons = [(_("~S~tart"), CM_START, "start"), (_("Cancel"), Command.CANCEL, "cancel")]
+    buttons = [(_("~O~pen") if target.shell else _("~S~tart"), CM_START, "start"), (_("Cancel"), Command.CANCEL, "cancel")]
     if target.odoo and (server is None or server.state != "local"):  # Enter cancels: Start only on purpose
-        start = (_("Start on {host}").format(host=(server.host or "?")[:24]) if server is not None
-                 and server.state == "remote" else _("Start anyway"))
+        remote = server is not None and server.state == "remote"
+        host = (server.host or "?")[:24] if server is not None else "?"
+        if target.shell:
+            start = _("Open on {host}").format(host=host) if remote else _("Open anyway")
+        else:
+            start = _("Start on {host}").format(host=host) if remote else _("Start anyway")
         buttons = [(_("Cancel"), Command.CANCEL, "cancel"), (start, CM_START, "start")]
-    return StartBox(_("Start the debugger"), "\n".join(lines), buttons, width=84)
+    title = _("Open an Odoo shell") if target.shell else _("Start the debugger")
+    return StartBox(title, "\n".join(lines), buttons, width=84)
 
 
 def _ended_text(session: DebugSession) -> str:

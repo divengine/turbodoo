@@ -47,10 +47,15 @@ so none is stated here.
 ## Dependencies (not copied)
 
 - [TurboFrame](https://github.com/divengine/turboframe) v0.5.3, pinned to its tag's commit
-  `d05cba11e72ecc43b9055d7541b666fe56e56a14`, with its `lsp` extra (pygls, the range Turbodoo already had)
-  and its `web` extra (aiohttp, Apache-2.0): GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer
-  does not watch folders. Nor are `console` and `hosted`: Turbodoo offers neither the console nor the hosted
-  web mode.
+  `d05cba11e72ecc43b9055d7541b666fe56e56a14`, with its `lsp` extra (pygls, the range Turbodoo already had),
+  its `web` extra (aiohttp, Apache-2.0) and its `console` extra (pyavt, Apache-2.0, with compiled Rust parts; on
+  Windows also pywinpty, MIT): GPL-3.0-or-later. Its `watch` extra is not installed: the Explorer does not watch
+  folders. Nor is `hosted`: Turbodoo does not offer the hosted web mode.
+  - The console: `turboframe.ui.console` (`ConsoleMixin`, `ConsoleWindow`, `local_session`) runs Run > Odoo shell
+    (`tui/odoo_shell.py`): `odoo-bin shell` on a real terminal, never a system shell, so TurboFrame's New
+    console is not offered (docs/architecture/console.md). The notices of pyavt's and pywinpty's Rust parts,
+    which a frozen binary must ship, are listed in TurboFrame's `docs/third-party.md`, "The console in a frozen
+    binary"; the binaries carry them from step 4 of the design.
   - The process lifecycle: `turboframe.process` starts, tracks, runs (`communicate`: the shell routes) and stops
     the processes Turbodoo starts (git, the language server, the debugger, the shell routes), with
     `quiet_env` (no prompts or pagers), `command_line` (the debugger's shown command line) and

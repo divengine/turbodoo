@@ -101,6 +101,7 @@ class Target:
     database: str | None = None  # an Odoo server's one database
     odoo: bool = False
     config: Path | None = None  # an Odoo server's -c file
+    shell: bool = False  # odoo-bin shell (Run > Odoo shell), in a console: not a server, not in the debugger
 
     @property
     def argv(self) -> list[str]:
@@ -117,6 +118,8 @@ class Target:
 
     @property
     def title(self) -> str:
+        if self.shell:
+            return _("Odoo shell: {database}").format(database=self.database)
         return _("Odoo ({database})").format(database=self.database) if self.odoo else self.program.name
 
     def launch(self, *, stop_on_entry: bool = False) -> dict:
@@ -141,10 +144,11 @@ def script_target(python: Path, program: Path, args: list[str] | tuple[str, ...]
 
 
 def odoo_target(setup: PythonSetup, database: str, *, config: Path | None = None,
-                args: list[str] | tuple[str, ...] = (), cwd: Path | None = None) -> Target:
+                args: list[str] | tuple[str, ...] = (), cwd: Path | None = None, shell: bool = False) -> Target:
     """An Odoo server of the Community checkout on ``database`` alone (``-d`` and a ``--db-filter`` that
-    matches only it), with the custom and Enterprise addons before Community's. Raises ValueError with
-    what is missing or not allowed."""
+    matches only it), with the custom and Enterprise addons before Community's. With ``shell``, ``odoo-bin shell``
+    on that database instead: ``shell`` first (Odoo reads its subcommand there), no ``--db-filter`` (it is for
+    HTTP, and the shell serves none). Raises ValueError with what is missing or not allowed."""
     python = setup.python
     if python is None:
         raise ValueError(_("Choose the Python interpreter of Odoo first (Options > Python and Odoo)."))
@@ -163,11 +167,11 @@ def odoo_target(setup: PythonSetup, database: str, *, config: Path | None = None
     if config is not None and not config.is_file():
         raise ValueError(_("{path} is not a file.").format(path=config))
     addons = [str(root) for root in setup.addon_roots() if root != setup.community / "odoo" / "addons"]
-    argv = [*(["-c", str(config)] if config is not None else []),
-            f"--addons-path={','.join(addons)}", "-d", database, f"--db-filter=^{re.escape(database)}$",
-            *args]
+    argv = [*(["shell"] if shell else []), *(["-c", str(config)] if config is not None else []),
+            f"--addons-path={','.join(addons)}", "-d", database,
+            *([] if shell else [f"--db-filter=^{re.escape(database)}$"]), *args]
     return Target(python=python, program=setup.community / "odoo-bin", args=tuple(argv),
-                  cwd=cwd or setup.community, database=database, odoo=True, config=config)
+                  cwd=cwd or setup.community, database=database, odoo=True, config=config, shell=shell)
 
 
 def _overrides(arg: str) -> str | None:
