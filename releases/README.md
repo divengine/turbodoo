@@ -44,11 +44,16 @@ has as a deploy key with write access.
 
 ## What the binaries carry
 
-The standalone binary carries Python, Textual, debugpy (the debugger runs from it) and aiohttp (the web mode, `--web`, serves from it). The Python language
+The standalone binary carries Python, Textual, debugpy (the debugger runs from it), aiohttp (the web mode, `--web`, serves from it) and the console (pyavt, and pywinpty on Windows: Run > Odoo shell and Instances > Odoo shell). The Python language
 server, basedpyright, is not inside: the binary uses the one in the configured interpreter's environment
 or on the `PATH` (`pip install basedpyright`). The Python package with its extra,
 `uv tool install 'turbodoo[python]'`, brings both.
 
 The binaries bundle Turbodoo's dependencies, each under its own licence: Python (PSF), Textual and Rich
-(MIT), TurboFrame (GPL-3.0-or-later), aiohttp (Apache-2.0) with its dependencies, textual-vision (Apache-2.0), pygls (Apache-2.0) and lsprotocol (MIT), the tree-sitter grammars (MIT) and debugpy
-(MIT). Turbodoo itself is GPL-3.0-or-later.
+(MIT), TurboFrame (GPL-3.0-or-later), aiohttp (Apache-2.0) with its dependencies, textual-vision (Apache-2.0), pygls (Apache-2.0) and lsprotocol (MIT), the tree-sitter grammars (MIT), debugpy
+(MIT), and pyavt (Apache-2.0) and pywinpty (MIT) with the Rust parts compiled into them. Turbodoo itself is GPL-3.0-or-later.
+
+The license texts of everything inside travel with the binary: `turbodoo about --licenses` lists them and
+`turbodoo about --licenses DIR` copies them out, and the `.tar.gz` and `.zip` archives have them in `licenses/`.
+`packaging/licenses.py` gathers them while the binary is built, from every package inside and the parts its SBOM
+lists; a license without its text stops the build.

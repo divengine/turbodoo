@@ -7,7 +7,8 @@ Commands:
   folder (or the file, in its folder) ``PATH`` open;
 - ``turbodoo --web [HOST:]PORT [--res COLSxROWS|auto] [OPTIONS] [PATH]``: the same interface served to a web
   browser on this machine, each tab its own Turbodoo (TurboFrame's web mode, ``turboframe.web``);
-- ``turbodoo about [--json]``: what Turbodoo is and what it runs on;
+- ``turbodoo about [--json] [--licenses [DIR]]``: what Turbodoo is and what it runs on; with ``--licenses``, the
+  license texts the standalone binary carries (shown, or copied into ``DIR``);
 - ``turbodoo addons [PATH] [--json] [--files]``: the Odoo addons in a folder, read without running anything;
 - ``turbodoo models [PATH] [MODEL] [--json] [--depth N] [--incoming]``: their models, from the Python source;
   with MODEL, its fields, extenders and relations;
@@ -73,6 +74,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     about_cmd = commands.add_parser("about", help=_("show what Turbodoo is and what it runs on"))
     about_cmd.add_argument("--json", action="store_true", help=_("print the result as JSON"))
+    about_cmd.add_argument("--licenses", nargs="?", const="", default=None, metavar="DIR",
+                           help=_("the licenses of what the standalone binary carries: listed, or copied into DIR"))
     addons_cmd = commands.add_parser("addons", help=_("list the Odoo addons in a folder (no server, nothing run)"))
     addons_cmd.add_argument("path", nargs="?", type=Path, default=Path("."),
                             help=_("a folder of addons, a repository, or one addon (default: here)"))
@@ -112,6 +115,29 @@ def build_parser() -> argparse.ArgumentParser:
     workspace_cli.add_parser(commands)
     instance_cli.add_parser(commands)
     return parser
+
+
+def run_licenses(target: str, out: TextIO, err: TextIO) -> int:
+    """``turbodoo about --licenses [DIR]``: the binary's license texts (packaging/licenses.py), listed or copied."""
+    import shutil
+
+    from turbodoo.frozen import licenses_folder
+
+    folder = licenses_folder()
+    if folder is None:
+        out.write(_("Turbodoo is installed as a Python package here: each package it uses carries its own license "
+                    "files (pip show --files NAME). Turbodoo itself is GPL-3.0-or-later.") + "\n")
+        return EXIT_OK
+    if not target:
+        out.write((folder / "README.txt").read_text(encoding="utf-8"))
+        return EXIT_OK
+    dest = Path(target).expanduser()
+    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+        err.write(_("turbodoo: {path}: not an empty folder").format(path=dest) + "\n")
+        return EXIT_FAILURE
+    shutil.copytree(folder, dest, dirs_exist_ok=True)
+    out.write(_("The license texts are in {path}").format(path=dest) + "\n")
+    return EXIT_OK
 
 
 def run_about(as_json: bool, out: TextIO) -> int:
@@ -239,6 +265,8 @@ def main(argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: T
         return int(stop.code) if isinstance(stop.code, int) else EXIT_USAGE
     try:
         if args.command == "about":
+            if args.licenses is not None:
+                return run_licenses(args.licenses, out, err)
             return run_about(args.json, out)
         if args.command == "addons":
             return run_addons(args.path, args.json, args.files, out, err)
