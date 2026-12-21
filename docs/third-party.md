@@ -20,7 +20,7 @@ so none is stated here.
 | `src/turbodoo/services/debug.py` | `src/divide/run/dbgp.py` (`DebugError`, `Location`, `Frame`, `DebugSession`: its states, `start`, `stop`, `_shutdown`) | `0505ed5a5cdcd2dcbaa035cfb711a845dad25e77` | The Debug Adapter Protocol with debugpy's adapter instead of DBGp with Xdebug. Threads, scopes and expandable variables. Python and Odoo launch targets. The debugged process is ended by its process id. |
 | `src/turbodoo/tui/debug.py` | `src/divide/ui/runner.py` (from `RunMixin`: `_run_init`, `debugging`, `paused`, `_script_to_run`, `debug_start`, `sync_breakpoints`, `debug_resume`, `_debug_paused`, `_debug_ended`, `debug_reset`, `debug_hint`, `refresh_debug_marks`, `toggle_breakpoint`, `select_frame`, `refresh_debug_windows`) | `0505ed5a5cdcd2dcbaa035cfb711a845dad25e77` | Python through debugpy and DAP instead of PHP with Xdebug. The session's events update the IDE as they come. A Variables window of expandable scopes instead of Watches. The program's output in its own window. Odoo server targets are confirmed before they start. No web requests, Function tests or evaluate dialog. |
 | `tests/test_alt_keys.py` | `tests/test_alt_keys.py` | `6e85a4ea1a4550a65630b1360732d496308c192d` | The fix is applied explicitly. Adds tests for idempotence and for plain letters. |
-| `tests/test_ci_policy.py` | `tests/test_ci_policy.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's paths; `docs/` that the tests read is code; `TURBODOO_ACCEPTANCE_STRICT`. |
+| `tests/test_ci_policy.py` | `tests/test_ci_policy.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's paths; `docs/` that the tests read is code; `TURBODOO_ACCEPTANCE_STRICT`; the binary job also runs RT-004 and checks the license texts. |
 | `.github/scripts/ci_policy.py` | `.github/scripts/ci_policy.py` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's name; the `docs/` files the tests read (`READ_BY_TESTS`) are code. |
 | `.github/workflows/tests.yml` | `.github/workflows/tests.yml (the changes, docs, acceptance, terminal, release-note and ci-ok jobs)` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's matrix (Python 3.11 and 3.12 on every system), its wheel check, no PHP or Node. |
 | `.github/workflows/release.yml` | `.github/workflows/release.yml` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | turbodoo's binaries and packages, plus its wheel and sdist, and the terminal scenarios on the Linux binary; no MSIX, Store or winget jobs. |
@@ -44,6 +44,15 @@ so none is stated here.
 | `docs/acceptance-testing.md` | `docs/acceptance-testing.md (the method and its sections)` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Rewritten for Turbodoo's scenarios and tools. |
 | `releases/README.md` | `releases/README.md` | `dd1d00891f1e98bab93c8aa1c8ac1f696000568c` | Turbodoo's files; no winget or Store sections; what the binaries carry. |
 
+## Turbops
+
+[divengine/turbops](https://github.com/divengine/turbops), GPL-3.0-or-later.
+
+| Turbodoo file | Adapted from | Commit | Changes |
+|---|---|---|---|
+| `packaging/licenses.py` | `packaging/licenses.py` | `999d6a4c7ce1a2480cf8ae3e99d0a0c4ac01225b` | `turbodoo` as the root; debugpy, which the binary carries; Turbodoo's README. |
+| `packaging/license-texts/*.txt` | `packaging/license-texts/*.txt` | `999d6a4c7ce1a2480cf8ae3e99d0a0c4ac01225b` | None: the standard texts of the SPDX License List 3.27.0. |
+
 ## Dependencies (not copied)
 
 - [TurboFrame](https://github.com/divengine/turboframe) v0.5.3, pinned to its tag's commit
@@ -55,7 +64,9 @@ so none is stated here.
     (`tui/odoo_shell.py`): `odoo-bin shell` on a real terminal, never a system shell, so TurboFrame's New
     console is not offered (docs/architecture/console.md). The notices of pyavt's and pywinpty's Rust parts,
     which a frozen binary must ship, are listed in TurboFrame's `docs/third-party.md`, "The console in a frozen
-    binary"; the binaries carry them from step 4 of the design.
+    binary". The binaries carry them: `packaging/licenses.py` reads every package inside and the parts its SBOM
+    lists, and stops the build when a license has no text; `turbodoo about --licenses` shows them, and the
+    archives have them in `licenses/`.
   - The process lifecycle: `turboframe.process` starts, tracks, runs (`communicate`: the shell routes) and stops
     the processes Turbodoo starts (git, the language server, the debugger, the shell routes), with
     `quiet_env` (no prompts or pagers), `command_line` (the debugger's shown command line) and

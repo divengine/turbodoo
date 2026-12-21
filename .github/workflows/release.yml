@@ -97,6 +97,7 @@ jobs:
           pip install ".[python]" pyinstaller  # debugpy travels in the binary
           pyinstaller --noconfirm --clean packaging/turbodoo.spec
           ./dist/turbodoo --version
+          ./dist/turbodoo about --licenses | grep "^pyavt "  # the console and its license texts are inside
           mkdir out
 
       - name: The real-terminal scenarios, on the binary (acceptance/terminal)
@@ -114,6 +115,7 @@ jobs:
         run: |
           mkdir "$NAME"
           cp README.md LICENSE "$NAME/"
+          cp -r build/licenses "$NAME/licenses"  # also inside the binary: turbodoo about --licenses
           if [ "$RUNNER_OS" = Windows ]; then
             cp dist/turbodoo.exe "$NAME/"
             7z a -tzip "out/$NAME.zip" "$NAME" > /dev/null

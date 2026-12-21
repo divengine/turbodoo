@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Adapted from divengine/divide, packaging/divide.spec, dd1d00891f1e98bab93c8aa1c8ac1f696000568c;
-# changes: turbodoo's packages, its tree-sitter grammars, pygls, and debugpy's sources (its adapter runs from the binary).
+# changes: turbodoo's packages, its tree-sitter grammars, pygls, debugpy's sources (its adapter runs from the binary),
+# the console's packages and the license texts of everything inside (packaging/licenses.py).
 # PyInstaller recipe for the standalone ``turbodoo`` binary (one file, no Python needed).
 # Build from the repository root: pyinstaller packaging/turbodoo.spec
 import os
 import sys
+from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
@@ -16,6 +18,21 @@ for package in ("turbodoo", "turboframe", "textual", "textual_vision", "pygls", 
     datas += d
     binaries += b
     hiddenimports += h
+# The console (Run > Odoo shell): pyavt's terminal emulator, and pywinpty's ConPTY on Windows, with its DLLs and
+# agent. TurboFrame imports them only when a console opens, so PyInstaller would not find them by itself.
+for package in ("avt", "winpty") if sys.platform == "win32" else ("avt",):
+    d, b, h = collect_all(package)
+    datas += d
+    binaries += b
+    hiddenimports += h
+# The license texts of everything inside, beside the package: turbodoo about --licenses shows them. A license
+# without its text stops the build (packaging/licenses.py).
+sys.path.insert(0, SPECPATH)
+import licenses  # noqa: E402
+
+notices = Path(SPECPATH).parent / "build" / "licenses"
+licenses.gather(notices)
+datas.append((str(notices), "turbodoo/licenses"))
 # Rich finds Pygments' lexers and styles by name.
 hiddenimports += collect_submodules("pygments")
 for grammar in ("tree_sitter_python", "tree_sitter_html", "tree_sitter_css", "tree_sitter_javascript",

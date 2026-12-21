@@ -152,6 +152,7 @@ does not allow programs (a hosted session).
 One pull request each. A step starts when the one before is merged.
 
 1. **TurboFrame 0.5.3**: done. It is in Turbodoo 0.2.1: consoles start on the Pythons uv installs.
+   Steps 2 and 3: done (#54, #55).
 2. **The console in Turbodoo**: the extra, the keys, the status line, the windows, asking before closing, web mode;
    with Run > Odoo shell as the first command.
 3. **Instances > Odoo shell**: the `interactive` setting, its validation and trust, the three argument lists, the

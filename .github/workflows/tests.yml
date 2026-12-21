@@ -266,6 +266,23 @@ jobs:
       - name: The executable (packaging/turbodoo.spec)
         run: pyinstaller --noconfirm --clean --distpath "${{ runner.temp }}/dist" --workpath "${{ runner.temp }}/build" packaging/turbodoo.spec
 
+      - name: The executable carries the console and the license texts of everything inside
+        shell: bash
+        run: |
+          exe="${{ runner.temp }}/dist/turbodoo${{ runner.os == 'Windows' && '.exe' || '' }}"
+          "$exe" about --licenses > licenses.txt
+          cat licenses.txt
+          grep -q "^pyavt " licenses.txt
+          if [ "$RUNNER_OS" = Windows ]; then grep -q "^pywinpty " licenses.txt; fi
+
+      - name: The executable's Odoo shell in a real terminal (RT-004)
+        if: runner.os == 'Linux'
+        env:
+          TURBODOO_ACCEPTANCE_COMMAND: ${{ runner.temp }}/dist/turbodoo
+          TURBODOO_ACCEPTANCE_ARTIFACTS: ${{ runner.temp }}/binary-evidence
+          TURBODOO_ACCEPTANCE_STRICT: "1"
+        run: python -m pytest -v -p no:cacheprovider -rs acceptance/terminal/test_rt_004_odoo_shell.py
+
       - name: Chromium for Playwright
         run: python -m playwright install --with-deps chromium
 

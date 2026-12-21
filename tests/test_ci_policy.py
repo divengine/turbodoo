@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Adapted from divengine/divide, tests/test_ci_policy.py, dd1d00891f1e98bab93c8aa1c8ac1f696000568c;
-# changes: Turbodoo's paths; docs/ that the tests read is code; TURBODOO_ACCEPTANCE_STRICT.
+# changes: Turbodoo's paths; docs/ that the tests read is code; TURBODOO_ACCEPTANCE_STRICT; the binary job's RT-004 and licenses.
 """The CI policy (.github/scripts/ci_policy.py): what a change is, what ci-ok accepts,
 and the documentation checks. Everything that decides what is required fails closed."""
 import importlib.util
@@ -274,13 +274,17 @@ def test_the_acceptance_jobs_run_on_linux_each_its_own_folder_and_nothing_twice(
 
 
 def test_the_web_jobs_run_on_linux_and_windows_the_launcher_and_the_binary():
-    """acceptance/web, strict, on both systems: once with the installed launcher, once with the executable."""
+    """acceptance/web, strict, on both systems: once with the installed launcher, once with the executable, which
+    also opens an Odoo shell in a real terminal (RT-004, Linux) and carries the console's license texts."""
     for name in ("web", "binary"):
         body = job(name)
         assert re.search(r"^        os: \[ubuntu-latest, windows-latest\]\s*$", body, re.M), name
-        runs = re.findall(r"python -m pytest .*$", body, re.M)
-        assert len(runs) == 1 and runs[0].rstrip().endswith("acceptance/web"), runs
+        runs = [r.rstrip() for r in re.findall(r"python -m pytest .*$", body, re.M)]
+        expected = 1 if name == "web" else 2
+        assert len(runs) == expected and runs[-1].endswith("acceptance/web"), runs
         assert 'TURBODOO_ACCEPTANCE_STRICT: "1"' in body
+    assert job("binary").count("acceptance/terminal/test_rt_004_odoo_shell.py") == 1
+    assert "about --licenses" in job("binary")
     assert "TURBODOO_ACCEPTANCE_COMMAND" not in job("web")
     assert "packaging/turbodoo.spec" in job("binary") and "TURBODOO_ACCEPTANCE_COMMAND" in job("binary")
 
