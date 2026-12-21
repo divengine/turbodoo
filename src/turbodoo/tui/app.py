@@ -30,7 +30,9 @@ F5, F6, Shift+F6   Window > Zoom, Next, Previous; Alt+1..9 the window of that nu
 Ctrl+B, Alt+L      Window > Explorer, Outline
 Alt+F3, Ctrl+W     close the active window (asking about unsaved changes)
 F1                 Help > About
-Alt+X              exit (asking about unsaved changes)
+Alt+X              exit (asking about unsaved changes and running Odoo shells)
+Ctrl+]             in an Odoo shell (Run > Odoo shell): the keyboard back to the desktop; until then every
+                   key, Alt+X and F10 included, is the shell's
 =================  =====================================================
 
 The desktop has the Explorer at the left, the editors in the middle (Find in
@@ -118,6 +120,8 @@ from turbodoo.tui.scaffold import CM_NEW_MODULE, ScaffoldMixin
 from turbodoo.tui.workspace import CM_WORKSPACE, WORKSPACE_COMMANDS, WorkspaceMixin
 from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, ConnectionsMixin
 from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
+from turbodoo.tui.odoo_shell import (CM_ODOO_SHELL, SHELL_COMMANDS, OdooShellMixin, OdooShellWindow,
+                                     console_has_keyboard, console_hint)
 
 (CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND_IN_FILES, CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL,
  CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n for n in range(1, 12))
@@ -172,8 +176,8 @@ class WelcomeWindow(Window):
 
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, EditorMixin,
-                  SearchMixin, DesktopApp):
+                  RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, OdooShellMixin,
+                  EditorMixin, SearchMixin, DesktopApp):
     TITLE = "Turbodoo"
     # DesktopApp (TurboFrame) gives the desktop's CSS, Alt+1..9, the themes' start-up from the preferences
     # (colors_store: turbodoo.tui.colors.ColorsMixin), the bars, busy, run_dialog and the processes' lifecycle
@@ -225,6 +229,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self._outline_timer = None
         self._lsp_init(python)
         self._debug_init()
+        self._shell_init()
         self._workspace_init(workspace, python is not None and python != PythonSetup())
         self._connections_init()
 
@@ -283,6 +288,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     Separator(),
                     MenuItem(_("Program and ar~g~uments..."), CM_PROGRAM),
                     MenuItem(_("~O~doo server..."), CM_ODOO),
+                    *([MenuItem(_("Odoo s~h~ell..."), CM_ODOO_SHELL)] if self.console_offered() else []),
                     Separator(),
                     MenuItem(_("Call stac~k~"), CM_CALL_STACK, "Ctrl+F3"),
                     MenuItem(_("~V~ariables"), CM_VARIABLES),
@@ -352,7 +358,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         if not isinstance(status, HintStatusLine):
             return
         active = self.active_window()
-        if isinstance(active, ExplorerWindow):
+        if isinstance(active, OdooShellWindow):
+            status.set_hint(console_hint())
+        elif isinstance(active, ExplorerWindow):
             status.set_hint(active.explorer_tree.hint())
         elif isinstance(active, OutlineWindow):
             status.set_hint(OutlineWindow.HINT)
@@ -472,7 +480,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                 self._place(window, regions["variables"])
             elif isinstance(window, (LocationsWindow, GitLogWindow)):
                 self._place(window, regions["results"])
-            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow, ModelsWindow, InstanceWindow)) and self.editor_layout == "stack":
+            elif isinstance(window, (EditorWindow, _GitWindow, DiffWindow, ModelsWindow, InstanceWindow,
+                                     OdooShellWindow)) and self.editor_layout == "stack":
                 self._place(window, regions["editor"])
         if self.editor_layout == "tile":
             self.desktop.tile(regions["editor"])
@@ -632,13 +641,24 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             outline.load(rest[-1] if rest else None)
         self.call_after_refresh(self.layout_windows)
 
-    async def close_window(self, window: Window) -> bool:
+    async def close_window(self, window: Window, *, ask: bool = True) -> bool:
+        """Close ``window``: an editor asks about unsaved changes, an Odoo shell still running asks first (unless
+        ``ask`` is False: Close all asked once for all of them)."""
+        if ask and isinstance(window, OdooShellWindow) and not await self.confirm_end_shells([window]):
+            return False
         closed = await super().close_window(window)
         if closed:
             self.call_after_refresh(self.layout_windows)
         return closed
 
     # ------------------------------------------------------------ commands
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        # A console that has the keyboard gets every key: Turbodoo's shortcuts (priority ones included, which
+        # Textual runs before the focused widget sees the key) are refused until Ctrl+] gives the keyboard back.
+        if action == "command" and console_has_keyboard(self.focused):
+            return False
+        return super().check_action(action, parameters)
+
     def action_command(self, name: str) -> None:
         # Priority bindings fire under a dialog too; the dialog owns the keyboard then.
         if not self.dialog_open():
@@ -662,7 +682,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                              {Command.CUT: "cut", Command.COPY: "copy", Command.PASTE: "paste"}[command])
             return
         if command == Command.QUIT:
-            if not await self.close_all():
+            if not await self.confirm_end_shells(self.shell_windows()) or not await self.close_all():
                 return
             self.exiting = True  # nothing starts a server again (a document change on its way)
             await self.lsp_shutdown()
@@ -672,8 +692,10 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             if isinstance(self.menu_bar, DropMenuBar):
                 self.menu_bar.open_first()
         elif command == Command.CLOSE_ALL:
+            if not await self.confirm_end_shells(self.shell_windows()):  # one question for all of them
+                return
             for each in list(self.windows()):
-                if not await self.close_window(each):
+                if not await self.close_window(each, ask=False):
                     return
         elif command == CM_WELCOME:
             self.show_welcome()
@@ -745,6 +767,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.lsp_command(command, info)
         elif command in DEBUG_COMMANDS:
             await self.debug_command(command, info)
+        elif command in SHELL_COMMANDS:
+            await self.shell_command(command, info)
         elif command == Command.NEXT:
             self.cycle_windows(forward=True)
         elif command == Command.PREV:
