@@ -329,15 +329,7 @@ async def test_typing_in_a_file_dialog_replaces_the_proposed_name(addon):
         await pilot.press("alt+f")
         await wait_for(pilot, lambda: app.screen.query("MenuBox"), what="the File menu")
         await pilot.press("a")  # Save ~a~s...
-        try:
-            await wait_for(pilot, lambda: dialog_ready(app) and isinstance(app.screen.dialog, FileDialog), what="Save as")
-        except AssertionError:  # DIAGNOSTIC (temporary): where Save as stops on Windows, Python 3.11
-            screen = app.screen
-            dlg = getattr(screen, "dialog", None)
-            raise AssertionError(f"screen={screen!r} stack={app.screen_stack!r} dialog={dlg!r} "
-                                 f"mounted={getattr(dlg, 'is_mounted', None)} ready={getattr(dlg, 'ready', None)} "
-                                 f"focused={screen.focused!r} focused_mounted={getattr(screen.focused, 'is_mounted', None)} "
-                                 f"app.focused={app.focused!r} workers={list(app.workers)!r}") from None
+        await wait_for(pilot, lambda: dialog_ready(app) and isinstance(app.screen.dialog, FileDialog), what="Save as")
         dialog = app.screen.dialog
         await wait_for(pilot, lambda: dialog.input.data == "library_book.py" and dialog.input._sel_start == 0
                        and dialog.input._sel_end == len("library_book.py"), what="the proposed name, selected")
