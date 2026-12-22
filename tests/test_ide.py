@@ -327,7 +327,9 @@ async def test_typing_in_a_file_dialog_replaces_the_proposed_name(addon):
         await wait_for(pilot, lambda: app.editors(), what="the editor")
         editor_of(app).editor.focus()
         await pilot.press("alt+f")
-        await wait_for(pilot, lambda: app.screen.query("MenuBox"), what="the File menu")
+        # the box is in the screen before it is mounted and has the focus: a key pressed before that is lost
+        await wait_for(pilot, lambda: any(box.is_mounted and box.has_focus for box in app.screen.query("MenuBox")),
+                       what="the File menu, with the focus")
         await pilot.press("a")  # Save ~a~s...
         await wait_for(pilot, lambda: dialog_ready(app) and isinstance(app.screen.dialog, FileDialog), what="Save as")
         dialog = app.screen.dialog
