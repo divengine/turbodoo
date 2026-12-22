@@ -224,7 +224,12 @@ async def test_f12_alt_left_references_and_problems_in_the_editor(odoo: PythonSe
         await wait_for(pilot, lambda: window.editor.has_focus, what="the editor's focus")
         window.editor.go_to(10, 0)  # the module's end: code after a return is unreachable, so not checked
         await pilot.press("enter", *"x = undefined_name")
-        await wait_for(pilot, lambda: "x = undefined_name" in window.editor.text, what="the typed line")
+        try:
+            await wait_for(pilot, lambda: "x = undefined_name" in window.editor.text, what="the typed line")
+        except AssertionError:  # DIAGNOSTIC (temporary): where the keys went on Windows
+            raise AssertionError(f"focused={app.focused!r} top={app.active_window()!r} "
+                                 f"refs_focus={references.list.has_focus} editor_focus={window.editor.has_focus} "
+                                 f"tail={window.editor.text[-60:]!r} refs_items={len(references.items)}") from None
         await wait_for(pilot, lambda: any("undefined_name" in d.message for d in window.editor.diagnostics),
                        timeout=30, what="the diagnostic")
         app.show_problems()
