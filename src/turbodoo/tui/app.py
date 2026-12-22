@@ -25,7 +25,8 @@ Ctrl+F2            Run > Program reset (end the program being debugged)
 Ctrl+F8            Run > Toggle breakpoint (also a click on the line number)
 Ctrl+F3            Run > Call stack
 Ctrl+Space         Edit > Complete: the name under the cursor (the list also opens by itself as you type);
-                   Ctrl+N where the terminal does not pass Ctrl+Space on
+                   Ctrl+N where the terminal does not pass Ctrl+Space on. On an Odoo shell window (after
+                   Ctrl+]): Edit > Insert model or field..., which writes a name at the shell's prompt
 F5, F6, Shift+F6   Window > Zoom, Next, Previous; Alt+1..9 the window of that number
 Ctrl+B, Alt+L      Window > Explorer, Outline
 Alt+F3, Ctrl+W     close the active window (asking about unsaved changes)
@@ -122,6 +123,7 @@ from turbodoo.tui.connections import CM_CONNECTIONS, CONNECTION_COMMANDS, Connec
 from turbodoo.tui.instances import CM_INSPECT, INSTANCE_COMMANDS, InstancesMixin, InstanceWindow
 from turbodoo.tui.odoo_shell import (CM_INSTANCE_SHELL, CM_ODOO_SHELL, SHELL_COMMANDS, OdooShellMixin,
                                      OdooShellWindow, console_has_keyboard, console_hint)
+from turbodoo.tui.shell_assist import CM_INSERT_NAME, ShellAssistMixin
 
 (CM_ABOUT, CM_WELCOME, CM_OPEN_FOLDER, CM_FIND_IN_FILES, CM_EXPLORER, CM_OUTLINE, CM_RESULTS, CM_SELECT_ALL,
  CM_COLORS, CM_ICONS, CM_COMPLETE) = (Command.USER + n for n in range(1, 12))
@@ -136,6 +138,7 @@ COMMANDS: dict[str, int] = {
     "PREV": Command.PREV, "ZOOM": Command.ZOOM, "DEFINITION": CM_LSP_DEFINITION, "REFERENCES": CM_LSP_REFERENCES,
     "HOVER": CM_LSP_HOVER, "BACK": CM_LSP_BACK, "RUN": CM_RUN, "STEP_INTO": CM_STEP_INTO, "STEP_OVER": CM_STEP_OVER,
     "STEP_OUT": CM_STEP_OUT, "RESET": CM_RESET, "BREAKPOINT": CM_BREAKPOINT, "CALL_STACK": CM_CALL_STACK,
+    "COMPLETE": CM_COMPLETE,
 }
 EXPLORER_WIDTH, OUTLINE_WIDTH, RESULTS_HEIGHT = ExplorerWindow.WIDTH, 36, 9
 
@@ -177,7 +180,7 @@ class WelcomeWindow(Window):
 
 class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
                   RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, OdooShellMixin,
-                  EditorMixin, SearchMixin, DesktopApp):
+                  ShellAssistMixin, EditorMixin, SearchMixin, DesktopApp):
     TITLE = "Turbodoo"
     # DesktopApp (TurboFrame) gives the desktop's CSS, Alt+1..9, the themes' start-up from the preferences
     # (colors_store: turbodoo.tui.colors.ColorsMixin), the bars, busy, run_dialog and the processes' lifecycle
@@ -194,6 +197,9 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         Binding("ctrl+r", "command('REPLACE')", "Replace", show=False),
         Binding("ctrl+l", "command('FIND_AGAIN')", "Search again", show=False),
         Binding("ctrl+g", "command('GOTO_LINE')", "Go to line", show=False),
+        # not a priority: the editor completes by itself; an Odoo shell window (its console released by Ctrl+])
+        # opens the shell's assistant (docs/architecture/shell-assistant.md)
+        Binding("ctrl+space,ctrl+@,ctrl+n", "command('COMPLETE')", "Complete", show=False),
         Binding("shift+f2,ctrl+shift+f", "command('FIND_IN_FILES')", "Find in files", show=False, priority=True),
         Binding("ctrl+o", "command('OPEN_FOLDER')", "Open folder", show=False, priority=True),
         Binding("alt+x,ctrl+q", "command('QUIT')", "Exit", show=False, priority=True),
@@ -261,7 +267,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
                     Separator(),
                     MenuItem(_("Select ~a~ll"), CM_SELECT_ALL, "Ctrl+A"),
                     Separator(),
-                    MenuItem(_("C~o~mplete"), CM_COMPLETE, "Ctrl+Space")),
+                    MenuItem(_("C~o~mplete"), CM_COMPLETE, "Ctrl+Space"),
+                    *([MenuItem(_("Insert ~m~odel or field..."), CM_INSERT_NAME)] if self.console_offered() else [])),
             SubMenu(_("~S~earch"),
                     MenuItem(_("~F~ind..."), CM_FIND, "Ctrl+F"),
                     MenuItem(_("~R~eplace..."), CM_REPLACE, "Ctrl+R"),
@@ -770,6 +777,14 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
             await self.debug_command(command, info)
         elif command in SHELL_COMMANDS:
             await self.shell_command(command, info)
+        elif command == CM_INSERT_NAME or (command == CM_COMPLETE and isinstance(window, OdooShellWindow)):
+            # the shell's assistant (docs/architecture/shell-assistant.md): on an Odoo shell window only
+            if isinstance(window, OdooShellWindow):
+                await self.insert_in_shell(window)
+            else:
+                await self.run_dialog(information(_("Insert model or field"), _(
+                    "Models and fields are written into an Odoo shell: open one (Run > Odoo shell or Instances > "
+                    "Odoo shell), then Ctrl+] and Ctrl+Space in its window.")))
         elif command == Command.NEXT:
             self.cycle_windows(forward=True)
         elif command == Command.PREV:

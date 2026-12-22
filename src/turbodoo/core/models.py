@@ -49,6 +49,8 @@ class FieldDecl:
     string: str | None = None
     delegate: bool = False
     groups: str | None = None       # ``groups=``: users outside them do not see the field (``fields_get``)
+    selection: tuple[tuple[str, str], ...] | None = None      # a Selection's values, when written as a literal
+    selection_add: tuple[tuple[str, str], ...] | None = None  # an extension's ``selection_add`` (literal pairs)
 
     @property
     def relational(self) -> bool:
@@ -81,6 +83,10 @@ class FieldDecl:
             data["delegate"] = True
         if self.groups is not None:
             data["groups"] = self.groups
+        for key in ("selection", "selection_add"):
+            value = getattr(self, key)
+            if value is not None:
+                data[key] = [list(pair) for pair in value]
         return data
 
 
@@ -146,6 +152,23 @@ def _text(node: ast.expr | None) -> str | None:
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
+def _pairs(node: ast.expr | None) -> tuple[tuple[str, str], ...] | None:
+    """``[('draft', 'Draft'), ...]`` written as a literal: its pairs; None for anything else (a method, a name,
+    a list built at import time)."""
+    if not isinstance(node, (ast.List, ast.Tuple)):
+        return None
+    pairs: list[tuple[str, str]] = []
+    for item in node.elts:
+        if not isinstance(item, (ast.List, ast.Tuple)) or not item.elts:
+            return None
+        key = _text(item.elts[0])
+        label = _text(item.elts[1]) if len(item.elts) > 1 else None
+        if key is None:
+            return None
+        pairs.append((key, label if label is not None else key))
+    return tuple(pairs)
+
+
 def _method(node: ast.expr | None) -> str | None:
     """A ``compute=`` / ``inverse=`` value: a method's name, written as a string or as the method itself."""
     if node is None:
@@ -190,6 +213,7 @@ def _field(target: ast.Name, call: ast.Call, kind: str, columns: _Columns) -> Fi
     kw = {k.arg: k.value for k in call.keywords if k.arg}
     args = call.args
     comodel = inverse_name = string = None
+    selection = selection_add = None
     if kind in RELATIONAL:
         comodel = _text(kw.get("comodel_name")) or (_text(args[0]) if args else None)
         if kind == "One2many":
@@ -198,12 +222,15 @@ def _field(target: ast.Name, call: ast.Call, kind: str, columns: _Columns) -> Fi
         string = _text(kw.get("string")) or (_text(args[at]) if len(args) > at else None)
     elif kind in ("Reference", "Many2oneReference", "Selection"):
         string = _text(kw.get("string")) or (_text(args[1]) if len(args) > 1 else None)
+        if kind == "Selection":
+            selection = _pairs(kw.get("selection") if "selection" in kw else (args[0] if args else None))
+            selection_add = _pairs(kw.get("selection_add"))
     else:
         string = _text(kw.get("string")) or (_text(args[0]) if args else None)
     delegate = isinstance(kw.get("delegate"), ast.Constant) and kw["delegate"].value is True
     return FieldDecl(target.id, kind, target.lineno, columns(target.lineno, target.col_offset), comodel,
                      inverse_name, _text(kw.get("related")), _method(kw.get("compute")),
-                     _method(kw.get("inverse")), string, delegate, _text(kw.get("groups")))
+                     _method(kw.get("inverse")), string, delegate, _text(kw.get("groups")), selection, selection_add)
 
 
 def _names(value: object) -> tuple[str, ...] | None:

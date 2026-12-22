@@ -60,6 +60,21 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def _selection(value: object) -> tuple[tuple[str | int, str], ...] | None:
+    """``fields_get``'s ``selection``: ``[[value, label], ...]``; None when it is not that shape."""
+    if not isinstance(value, (list, tuple)):
+        return None
+    pairs: list[tuple[str | int, str]] = []
+    for item in value:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            return None
+        key, label = item
+        if isinstance(key, bool) or not isinstance(key, (str, int)):
+            return None
+        pairs.append((key, label if isinstance(label, str) else str(key)))
+    return tuple(pairs)
+
+
 def snake(type_name: str) -> str:
     """``Many2oneReference`` -> ``many2one_reference``: a declared type as ``fields_get`` names it."""
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", type_name).lower()
@@ -97,6 +112,7 @@ class LiveField:
     readonly: bool = False
     store: bool = True
     modules: tuple[str, ...] | None = None  # from ir.model.fields, where readable
+    selection: tuple[tuple[str | int, str], ...] | None = None  # a selection's values, as fields_get gives them
 
     @classmethod
     def from_row(cls, row: Mapping[str, object]) -> LiveField | None:
@@ -104,7 +120,8 @@ class LiveField:
         if not isinstance(name, str) or not isinstance(kind, str):
             return None
         return cls(name, kind, _text(row.get("string")), _text(row.get("relation")), row.get("required") is True,
-                   row.get("readonly") is True, row.get("store") is not False)
+                   row.get("readonly") is True, row.get("store") is not False,
+                   selection=_selection(row.get("selection")) if kind == "selection" else None)
 
     @property
     def relational(self) -> bool:
