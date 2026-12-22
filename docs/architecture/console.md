@@ -179,6 +179,8 @@ Odoo shell is tried once by hand on a throwaway database, locally and in a conta
 
 Direction, not design: each item needs its own design and the owner's OK.
 
+The first step, models and fields at hand in the shell, is designed in [shell-assistant.md](shell-assistant.md).
+
 - **A visual assistant** that helps build the code to run: pick a model, a domain, the fields, a method, and see the
   Python it makes (`env['res.partner'].search([...])`) before sending it to the shell.
 - **A notebook**, as Jupyter: cells run in one Odoo shell, each with its output, and the session keeps its memory
