@@ -121,6 +121,8 @@ async def test_ctrl_space_on_a_shell_writes_a_path_and_a_value_at_the_prompt(tmp
         await wait_for(pilot, lambda: dialog.values_of is not None, what="the values")
         await pilot.press("down", "enter")
         await wait_for(pilot, lambda: picker() is None, what="the picker closed")
+        await wait_for(pilot, lambda: app.focused is window.view and not window.view.released,
+                       what="the keyboard back in the shell")
         await pilot.press("enter")
         await wait_for(pilot, lambda: "GOT 'lent'" in screen_text(app), what="the value sent")
 
