@@ -32,12 +32,18 @@ SHELL_COMMANDS = frozenset({CM_ODOO_SHELL, CM_INSTANCE_SHELL})
 
 def console_hint() -> str:
     """The status line while a console is the active window: how to leave it, always."""
-    return _("Ctrl+] back to the desktop · Shift+PgUp history")
+    return _("Ctrl+] back to the desktop, then Ctrl+Space models and fields · Shift+PgUp history")
 
 
 class OdooShellWindow(ConsoleWindow):
     """A console running an Odoo shell. Its close icon goes through the application, which asks first while the
-    shell still runs."""
+    shell still runs. ``instance`` is the workspace's instance it runs on (Instances > Odoo shell), None for Run >
+    Odoo shell; ``catalog`` is what its assistant read (docs/architecture/shell-assistant.md), once it opened."""
+
+    def __init__(self, *args, instance: str | None = None, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.instance = instance
+        self.catalog = None
 
     def on_command_message(self, message) -> None:
         if message.command == Command.CLOSE and hasattr(self.app, "request_close"):
@@ -175,7 +181,7 @@ class OdooShellMixin(ConsoleMixin):
             return None
         window = OdooShellWindow(_("Odoo shell: {instance} ({route})").format(instance=instance.name, route=route.name),
                                  local_session(argv, cwd=target.root, env=adapter.terminal_environment(target)),
-                                 number=self.free_number())  # type: ignore[attr-defined]
+                                 number=self.free_number(), instance=instance.name)  # type: ignore[attr-defined]
         self.insert_in_editor_area(window)  # type: ignore[attr-defined]
         self.call_after_refresh(window.view.focus)  # type: ignore[attr-defined]
         return window

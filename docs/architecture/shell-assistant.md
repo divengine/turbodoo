@@ -1,6 +1,6 @@
 # The Odoo shell's assistant: models and fields at hand
 
-Status: **proposal for review**, for 0.3.1. Nothing here is built. It is the first step of the assistant that
+Status: **accepted** (#59), for 0.3.1; built in the step that follows it (section 10). It is the first step of the assistant that
 [console.md](console.md), section 11, announces: the step that needs no new channel to the shell and no TurboFrame
 change.
 
@@ -19,7 +19,7 @@ answers. No model of language, no guess: what is not known is said, never invent
 
 ## 2. What it does
 
-**Shell > Insert model or field...** (section 5) opens the picker on the active Odoo shell window:
+**Edit > Insert model or field...** (section 5) opens the picker on the active Odoo shell window:
 
 1. **Models**: every model known for this shell (section 3), filtered as one types: technical name, description, and
    the module that defines it. A model is chosen with Enter.
@@ -33,7 +33,7 @@ answers. No model of language, no guess: what is not known is said, never invent
 |---|---|
 | **Name** | `country_id` (the last field) |
 | **Path** | `partner_id.country_id` |
-| **Model** | `env['sale.order']` |
+| **Env model** | `env['sale.order']` |
 | **Model name** | `'sale.order'` |
 | **Value** (on a selection field) | the chosen value, quoted: `'draft'` |
 
@@ -55,7 +55,7 @@ From what Turbodoo already reads, in this order, and the picker says which one i
 
 - The instance's answer is the truth of that database: installed modules only, fields of addons outside the folder
   included, fields the route's user may not read marked as such (`DENIED`), never shown as missing.
-- The folder's index is offered too when an instance is the source, as a second tab: what the code declares, with
+- The folder's index is offered too when an instance is the source, as the other source (the picker's **Source** button): what the code declares, with
   file and line, even for a module not installed or not upgraded.
 - Fields are read **one model at a time**, when the picker opens it, as the Models window does: never all of them at
   once. What is read is kept while the shell window lives, and **Reload** reads again.
@@ -79,12 +79,14 @@ addons either, the picker says so and offers nothing.
 While a console has the keyboard every key is the shell's but Ctrl+] (console.md, section 5), so the assistant is
 reached from the desktop:
 
-- **Shell** menu, shown while an Odoo shell window is active: **Insert model or field...**, then the later steps'
-  items.
+- **Edit > Insert model or field...**, offered where the console is (section 6). The menus of TurboFrame's desktop
+  are fixed when it starts, so a **Shell** menu that appears only with a shell active would need TurboFrame first:
+  the command sits in Edit, next to Complete, and without a shell window it says how to open one. The later steps'
+  items join it there, or in a Shell menu once TurboFrame can show one.
 - **Edit > Complete** (Ctrl+Space, or Ctrl+N where the terminal does not pass Ctrl+Space on) already completes a name
   in the editor; on an Odoo shell window it opens this picker. The habit is Ctrl+] then Ctrl+Space.
-- The window's status line, while the console has the keyboard, adds the hint: "Ctrl+] Ctrl+Space models and
-  fields".
+- The window's status line says it: "Ctrl+] back to the desktop, then Ctrl+Space models and fields".
+- Once written, or cancelled, the keyboard is the shell's again, as if its console had been clicked.
 
 A key that reaches the picker without Ctrl+] would need TurboFrame to let an application reserve a second key in
 the console. It is not asked for this step; if the habit proves awkward it can be proposed to TurboFrame then.
@@ -127,5 +129,18 @@ Each needs its own design and the owner's OK; they are written here so this step
 
 1. The menu's name and place (**Shell**, shown with a shell active), and Edit > Complete (Ctrl+Space) opening the
    picker on a shell window.
-2. The order of sources: the instance's JSON-2 route first, the folder's source second, both offered as tabs.
+2. The order of sources: the instance's JSON-2 route first, the folder's source second, both offered (the picker's Source button).
 3. The version: 0.3.1, as agreed, rather than 0.4.0 (it adds a command, which a minor version usually carries).
+
+The owner merged the proposal (#59) and asked for it to be built; it is built as proposed, except the menu (section
+5: in Edit, since a menu that comes and goes needs TurboFrame) and the sources (one at a time, with a Source button,
+rather than tabs).
+
+## 10. What is built
+
+- `turbodoo.core.shellpicks`: the rows of each source and what each button writes (standard library only).
+- `turbodoo.tui.shell_assist`: the catalogue of one shell window, the picker, and Edit > Insert model or field...
+- The folder's source now reads a Selection's values when they are written as a literal, with the extensions'
+  `selection_add`; an instance's are read from `fields_get` (`selection`).
+- Tests: `tests/test_shellpicks.py` (pure) and `tests/test_shell_assist.py` (the picker on a fake odoo-bin, and an
+  instance through the fake JSON-2 server).

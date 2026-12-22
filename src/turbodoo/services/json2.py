@@ -63,7 +63,7 @@ MODEL_FIELDS = ["model", "name", "state", "transient"]
 CATALOGUE_FIELDS = ["model", "name", "state", "transient", "abstract", "modules"]
 FIELD_MODULE_FIELDS = ["name", "modules"]
 MODULE_FIELDS = ["name", "shortdesc", "state", "latest_version", "author", "application"]
-FIELD_ATTRIBUTES = ["type", "string", "relation", "required", "readonly", "store"]
+FIELD_ATTRIBUTES = ["type", "string", "relation", "required", "readonly", "store", "selection"]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
