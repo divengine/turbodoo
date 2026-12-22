@@ -320,7 +320,7 @@ class AssistDialog(Dialog):
         bits = [self.model] + [f"{name} → {comodel}" for name, comodel in self.steps]
         if self.values_of is not None:
             bits.append(_("{field}: its values").format(field=self.values_of.name))
-        self.trail.update(" › ".join(bits) + _("   (Backspace: back)"))
+        self.trail.update(" > ".join(bits) + _("   (Backspace: back)"))
 
     def show_details(self) -> None:
         if not self.is_mounted:

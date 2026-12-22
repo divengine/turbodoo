@@ -92,7 +92,7 @@ async def test_ctrl_space_on_a_shell_writes_a_path_and_a_value_at_the_prompt(tmp
         await pilot.press("enter")
         await wait_for(pilot, lambda: dialog.steps == [("author_id", "library.author")] and dialog.fields,
                        what="library.author's fields")
-        assert "library.book › author_id → library.author" in screen_text(app)
+        assert "library.book > author_id → library.author" in screen_text(app)
         await _type(pilot, "display_name")
         await pilot.press("enter")  # not a relation: the default button, Path
         await wait_for(pilot, lambda: picker() is None, what="the picker closed")
