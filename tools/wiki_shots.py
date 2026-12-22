@@ -18,8 +18,8 @@ The language server and debugger shots need the ``[python]`` extra (basedpyright
 Odoo's own code and server (``python_intelligence``, ``debug_odoo``; ``completion`` uses it when there is
 one) need an Odoo Community checkout (``TURBODOO_SHOTS_ODOO``) and a Python with Odoo's requirements
 (``TURBODOO_SHOTS_ODOO_PYTHON``), both only read: the demo reaches them through links and a virtual
-environment of its own inside the temporary folder, so the pictures show the demo's paths. ``debug_odoo``
-and ``odoo_shell`` also need PostgreSQL's ``initdb`` and ``pg_ctl`` (on the PATH, in /usr/lib/postgresql/*/bin, or
+environment of its own inside the temporary folder, so the pictures show the demo's paths. ``debug_odoo``,
+``odoo_shell`` and ``shell_assist`` also need PostgreSQL's ``initdb`` and ``pg_ctl`` (on the PATH, in /usr/lib/postgresql/*/bin, or
 ``TURBODOO_SHOTS_PG_BIN``): each runs a throwaway PostgreSQL of its own, on a socket in the temporary folder,
 and never connects to another server. Made on Linux (on Windows the temporary folder is in the profile).
 
@@ -846,6 +846,55 @@ async def odoo_shell(addons: Path) -> None:
             await app.lsp_stop()
 
 
+async def shell_assist(addons: Path) -> None:
+    """The Odoo shell's assistant on the demo's library database: half a line typed, then Ctrl+] and Ctrl+Space,
+    library.book's tag_ids walked into library.tag, its name about to be written at the prompt."""
+    from turbodoo.tui.shell_assist import AssistDialog
+
+    with throwaway_odoo(addons, "library", SHELL_DATABASE) as (setup_, config):
+        app = app_on(addons / "library" / "models" / "library_book.py", python=setup_)
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: "class LibraryBook" in screen(app))
+            await pilot.press("alt+r", "h")
+            await until(pilot, lambda: "More arguments" in screen(app))
+            await pilot.press("alt+d", *SHELL_DATABASE, "alt+c", *str(config), "alt+a",
+                              *"--shell-interface=python --log-level=warn")
+            await pilot.press("enter")
+            await until(pilot, lambda: "Open an Odoo shell" in screen(app))
+            await pilot.press("enter")
+            await until(pilot, lambda: ">>> " in screen(app), tries=1200)
+            await pilot.press("ctrl+l")  # the start's variables name the checkout's real path: odoo_shell's note
+            await until(pilot, lambda: "<module 'odoo'" not in screen(app), tries=200)
+            await pilot.press(*"env['library.book'].search([]).mapped('")
+
+            def picker():
+                dialog = getattr(app.screen, "dialog", None)
+                return dialog if isinstance(dialog, AssistDialog) and dialog.is_mounted else None
+
+            await pilot.press("ctrl+right_square_bracket", "ctrl+space")
+            await until(pilot, lambda: picker() is not None and bool(picker().models), tries=600)
+            await pilot.press(*"library.book")
+            await settle(pilot, 2)
+            await pilot.press("enter")
+            await until(pilot, lambda: bool(picker().fields), tries=600)
+            if picker().model != "library.book":
+                raise SystemExit(f"shell_assist: opened {picker().model}, not library.book")
+            await pilot.press(*"tag_ids")
+            await settle(pilot, 2)
+            await pilot.press("enter")
+            await until(pilot, lambda: bool(picker().steps) and bool(picker().fields), tries=600)
+            if picker().steps != [("tag_ids", "library.tag")]:
+                raise SystemExit(f"shell_assist: walked {picker().steps}, not library.book's tag_ids")
+            await pilot.press(*"name", "down")  # display_name, then name
+            await settle(pilot, 6)
+            save(app, "odoo-shell-assist")
+            await pilot.press("enter")
+            await until(pilot, lambda: picker() is None, tries=200)
+            await pilot.press(*"')", "enter", *"exit()", "enter")
+            await until(pilot, lambda: not app.running_shells(), tries=600)
+            await app.lsp_stop()
+
+
 MEMBER_PARTNER = "library_partner"  # extends res.partner, for the comparison with an instance
 PARTNER_LEVEL = '''from odoo import fields, models
 
@@ -859,7 +908,7 @@ DATABASE = "turbodoo_debug_demo"
 SHELL_DATABASE = "library_demo"
 SHOTS = [desktop, addons_explorer, new_module, add_model, add_fields, controllers, models_window, live_models,
          frontend, completion, debugging, workspace, colors, explorer, git, python_intelligence,
-         debug_odoo, odoo_shell]
+         debug_odoo, odoo_shell, shell_assist]
 
 
 async def run(names: set[str], base: Path) -> None:
