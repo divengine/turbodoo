@@ -1,7 +1,7 @@
 # The Odoo shell console
 
 Status: **proposal for review, second version**, for 0.3.0. Nothing here is built. It uses TurboFrame's console
-([docs/console.md](https://github.com/divengine/turboframe/blob/v0.5.3/docs/console.md)), which Turbodoo carries in
+([docs/console.md](https://github.com/divengine/turboframe/blob/v0.6.0/docs/console.md)), which Turbodoo carries in
 its dependency since 0.2.0 but does not install (the `console` extra) or offer.
 
 ## 1. Purpose
