@@ -1,6 +1,6 @@
 # OQL: queries on an Odoo instance
 
-Status: **proposed**, for 0.4.0. Implementation starts after the owner accepts this design and answers section 14.
+Status: **accepted** (#66), for 0.4.0, with section 14's decisions. Built in the steps of section 12.
 
 ## 1. Purpose
 
@@ -247,8 +247,7 @@ One pull request each. A step starts when the one before is merged.
 2. **Calls and changes**: JSON-2 reads and writes, the gate (`writes`, `CONFIRM`), previews, the journal and Undo,
    tested against FakeOdoo. targets-and-capabilities.md is updated here.
 3. **`.oql` in the editor**: colours, errors, completion, Run > Run.
-4. **TurboFrame v0.7.0**, pinned at its tag's commit, in its own pull request, then **the OQL console** on
-   `RecordTable`.
+4. **The OQL console** on `RecordTable`. TurboFrame v0.7.0 is already pinned (#67).
 5. **Documentation and release**: a wiki page with pictures, the settings, the keys, the release notes, and the
    divengine.org page.
 
@@ -263,9 +262,9 @@ One pull request each. A step starts when the one before is merged.
 
 The full suites run in CI. Locally, only what a step changes, one job at a time.
 
-## 14. Decisions for the owner
+## 14. Decisions taken
 
-| | Proposal |
+| | Decision |
 |---|---|
 | Functions | `today()`, `now()`, `uid()`, `company()`, with the offsets of section 5 |
 | Where writes are allowed | `"writes": true` on a JSON-2 route, in global settings or a trusted workspace |
