@@ -170,6 +170,7 @@ async def test_interaction_contract_on_the_desktop_and_after_resizes(tmp_path):
     (tmp_path / "main.py").write_text("x = 1\n")
     app = TurbodooApp(tmp_path)
     async with app.run_test(size=SIZE) as pilot:
-        await wait_for(pilot, lambda: app.desktop.current is not None, what="the Explorer")
-        assert contract.contract_problems(app) == []
-        assert await contract.resize_problems(pilot) == []
+        # the Explorer has the focus before it is laid out: until then its region is empty ("outside the screen")
+        await wait_for(pilot, lambda: app.focused is not None and bool(app.focused.region), what="the focus, laid out")
+        assert contract.contract_problems(app) == [], "on the desktop"
+        assert await contract.resize_problems(pilot) == [], "after resizes"
