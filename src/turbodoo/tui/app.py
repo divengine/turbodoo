@@ -438,8 +438,10 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         """Only the active window has the double frame and its scroll bars; the Outline shows its editor."""
         current = self.active_window()
         for window in self.windows():
-            if window.frame is not None:
-                window.frame.active = window is current
+            # not window.frame (query_one): a window being closed loses its frame before it leaves the desktop
+            frame = next(iter(window.query_children(Frame)), None) if window.is_mounted else None
+            if frame is not None:
+                frame.active = window is current
         outline = self.outline()
         if isinstance(current, EditorWindow) and outline is not None and outline.source is not current:
             self._stop_outline_timer()
