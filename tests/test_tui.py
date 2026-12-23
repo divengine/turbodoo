@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from textual_vision.frame import Frame
 from textual_vision.menus import MenuBox
 from textual_vision.status_line import StatusLine
 
@@ -119,6 +120,19 @@ async def test_close_and_reopen_the_welcome_window():
         await pilot.press("w")  # ~W~elcome
         await wait_for(pilot, lambda: app.windows(), what="the window again")
         assert app.active_window() is app.windows()[0]
+
+
+async def test_frames_follow_while_a_window_is_closing():
+    """Closing a window (Alt+F3) removes its frame before the window itself: a frame sync in that moment (the
+    0.1 s timer that raise_window sets, or a focus change) finds a window still listed but without its frame,
+    and goes on without it."""
+    app = TurbodooApp()
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: window_ready(app), what="the Welcome window")
+        window = app.windows()[0]
+        await window.query_one(Frame).remove()  # the moment between the frame's removal and the window's
+        assert window.is_mounted and window in app.windows()
+        app._sync_frames()  # raised NoMatches: Window.frame is query_one while the window is mounted
 
 
 async def test_resize_keeps_the_shell():
