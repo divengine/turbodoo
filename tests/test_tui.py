@@ -8,6 +8,7 @@ from textual_vision.menus import MenuBox
 from textual_vision.status_line import StatusLine
 
 from helpers import dialog_ready, wait_for
+from turboframe.ui import contract
 from turbodoo.tui.app import TurbodooApp, WelcomeWindow
 from turbodoo.tui.dialogs import DialogScreen, MessageBox
 
@@ -161,3 +162,14 @@ async def test_turboframes_texts_speak_turbodoos_language(tmp_path):
             assert "type to filter" in screen() and "escribe para filtrar" not in screen()
     finally:
         i18n.use("en")
+
+
+async def test_interaction_contract_on_the_desktop_and_after_resizes(tmp_path):
+    """TurboFrame's interaction contract (its docs/interaction-contract.md): every command reachable, no hotkey
+    used twice, the focus where one types, and no window lost after the terminal is resized."""
+    (tmp_path / "main.py").write_text("x = 1\n")
+    app = TurbodooApp(tmp_path)
+    async with app.run_test(size=SIZE) as pilot:
+        await wait_for(pilot, lambda: app.desktop.current is not None, what="the Explorer")
+        assert contract.contract_problems(app) == []
+        assert await contract.resize_problems(pilot) == []
