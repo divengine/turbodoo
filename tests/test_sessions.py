@@ -5,11 +5,12 @@ docs/architecture/targets-and-capabilities.md, section 10. Everything is synthet
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 
 from turbodoo.core.capabilities import Capability, Evidence, EvidenceKind, Finding, PermissionKey, ServerIdentity, State
-from turbodoo.core.instances import credential_plan, parse_instance
+from turbodoo.core.instances import SHELL_ROUTES, RouteKind, credential_plan, parse_instance
 from turbodoo.core.problems import ErrorCode, Problem
 from turbodoo.core.sessions import (
     INSTANCE_INFO,
@@ -19,6 +20,7 @@ from turbodoo.core.sessions import (
     Decision,
     InstanceSession,
     OperationSpec,
+    Resource,
     SourceSession,
     list_fields,
 )
@@ -291,10 +293,59 @@ def test_network_errors_change_nothing():
     assert session.route("api").report == before
 
 
-def test_every_mutating_operation_is_refused():
-    write = OperationSpec("migration.apply", routes=(), mutating=True)
-    assert docker().require(write).problem.code is ErrorCode.READ_ONLY
-    assert remote().route("api").report.capability(Capability.RECORDS_WRITE).state is State.UNSUPPORTED
+# ---------------------------------------------------------------- changes (docs/architecture/oql.md, 6.1 and 6.2)
+WRITE = OperationSpec("oql.change", routes=(RouteKind.JSON2, *sorted(SHELL_ROUTES, key=lambda k: k.value)),
+                      permission=PermissionKey("res.partner", "write"), mutating=True)
+
+
+def writable(*, trusted: bool = True, writes: bool = True) -> InstanceSession:
+    instance = parse_instance("staging", {"database": "acme", "routes": [
+        {"name": "api", "kind": "json2", "url": "https://erp.example.com", "writes": writes}]}).value
+    session = InstanceSession(instance, trusted=trusted)
+    connect(session, "api", "19.0", user_id=7)
+    return session
+
+
+def test_changes_are_refused_on_routes_without_writes():
+    session = remote()
+    connect(session, "api", "19.0", user_id=7)
+    gate = session.require(WRITE)
+    assert gate.problem.code is ErrorCode.READ_ONLY and gate.problem.capability == "records.write"
+    assert session.route("api").report.capability(Capability.RECORDS_WRITE).state is State.UNSUPPORTED
+    assert writable(writes=False).require(WRITE).problem.code is ErrorCode.READ_ONLY
+
+
+def test_shell_routes_and_sources_never_change_anything():
+    session = docker()
+    connect(session, "shell", "19.0", user_id=1)
+    assert session.require(WRITE, "shell").problem.code is ErrorCode.READ_ONLY
+    workspace = open_workspace(PurePosixPath("/home/dev/acme-addons"), load("local-addons/.turbodoo/settings.json"))
+    source = SourceSession(workspace.value.sources["custom"])
+    assert source.require(replace(WRITE, on=Resource.SOURCE)).problem.code is ErrorCode.READ_ONLY
+
+
+def test_a_route_with_writes_asks_for_a_confirmation_never_allows():
+    session = writable()
+    assert session.route("api").report.capability(Capability.RECORDS_WRITE).state is State.SUPPORTED
+    assert session.require(WRITE).decision is Decision.CONFIRM
+    session.route("api").record_permission(WRITE.permission, Finding(State.SUPPORTED, (probed("written"),)))
+    assert session.require(WRITE).decision is Decision.CONFIRM  # a past success is not a confirmation
+
+
+def test_writes_need_a_trusted_workspace_or_the_users_own_instance():
+    assert writable(trusted=False).require(WRITE).problem.code is ErrorCode.NOT_TRUSTED
+
+
+def test_a_change_the_server_refused_is_refused_before_a_call():
+    session = writable()
+    session.route("api").record_permission(WRITE.permission, Finding(State.DENIED, (error("403 AccessError"),)))
+    assert session.require(WRITE).problem.code is ErrorCode.ACCESS_DENIED
+
+
+def test_a_change_still_waits_for_the_route_to_identify_the_server():
+    instance = parse_instance("staging", {"routes": [
+        {"name": "api", "kind": "json2", "url": "https://erp.example.com", "writes": True}]}).value
+    assert InstanceSession(instance, trusted=True).require(WRITE).problem.code is ErrorCode.CAPABILITY_UNKNOWN
 
 
 def test_the_report_names_its_scope_and_never_a_credential():

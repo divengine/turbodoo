@@ -47,6 +47,7 @@ flowchart LR
     IS --> G
     G -->|ALLOW| Run["run on one route"]
     G -->|ATTEMPT| Probe["read-only call is the probe"]
+    G -->|CONFIRM| Conf["a change, after its preview is confirmed"]
     G -->|REFUSE| Pr["Problem"]
 ```
 
@@ -285,7 +286,7 @@ When routes report what they actually reach, a disagreement is
 
 | `kind` | Settings | Credential providers | Runs a program? | Primary capability |
 |---|---|---|---|---|
-| `json2` | `url`, `insecure_http` | session, os_store, vault, env | no | `api.json2` |
+| `json2` | `url`, `insecure_http`, `writes` (OQL may change records, each change confirmed: oql.md, 6.1) | session, os_store, vault, env | no | `api.json2` |
 | `legacy_rpc` | `url`, `insecure_http`; `credential.account` required (a login) | session, os_store, vault, env | no | `api.legacy_rpc` |
 | `odoo_shell` | `odoo_bin` (a workspace path), `python` (optional, #12), `config`, `interactive` | system | yes | `odoo.shell` |
 | `docker_exec` | `compose_file` and `service`, or `container`; `odoo_bin` (default `odoo`); `config`; `interactive` | system | yes | `odoo.shell` |
@@ -459,7 +460,7 @@ not.
 | State | Meaning | Example |
 |---|---|---|
 | `SUPPORTED` | offered, and the evidence says how we know | `api.json2` after an authenticated call |
-| `UNSUPPORTED` | this resource or route cannot do it | `api.json2` on 18 (documented); `records.write` (policy) |
+| `UNSUPPORTED` | this resource or route cannot do it | `api.json2` on 18 (documented); `records.write` without `"writes": true` (policy) |
 | `UNKNOWN` | not established, or inconclusive | `odoo.shell` before the route is probed |
 | `DENIED` | offered, but this route's identity may not use it | `search_read` on `ir.model` for a limited API user |
 
@@ -486,7 +487,7 @@ A report lists only the capabilities of its scope:
 | `api.json2` | — | primary: documented `UNKNOWN` on 19 and later, `UNSUPPORTED` on 18 and earlier (D1) | — | — |
 | `api.legacy_rpc` | — | — | primary: `UNKNOWN`, with D5 from 22 | — |
 | `odoo.shell` | — | — | — | primary: `UNKNOWN` until a shell opens on the database |
-| `records.write` | — | `UNSUPPORTED` (policy) | same | same |
+| `records.write` | — | `SUPPORTED` (configured) with `"writes": true`, otherwise `UNSUPPORTED` (policy) | `UNSUPPORTED` (policy) | same |
 
 ### 7.3 Permissions belong to a route's identity
 
@@ -609,12 +610,16 @@ its `search_read` is recorded as denied too, so the next request is refused by t
 
 ### 9.2 `require()`, in order
 
-1. `mutating`: always `REFUSE` with `READ_ONLY` in this version.
-2. The resource: an instance operation on a source root, or the reverse, is
-   `UNSUPPORTED`.
-3. The route is chosen (8.5): `NO_ROUTE` or `UNSUPPORTED`.
-4. A route that runs a program needs a trusted workspace: otherwise
+1. The resource: an instance operation on a source root, or the reverse, is
+   `UNSUPPORTED`. A `mutating` operation on a source root is `READ_ONLY`.
+2. The route is chosen (8.5): `NO_ROUTE` or `UNSUPPORTED`.
+3. A route that runs a program needs a trusted workspace: otherwise
    `NOT_TRUSTED` (3.5).
+4. A `mutating` operation (a change to records, oql.md section 6):
+   - only on a JSON-2 route whose `records.write` is `SUPPORTED`, that is,
+     whose settings say `"writes": true`: otherwise `READ_ONLY`;
+   - only for the user's own instances or in a trusted workspace: otherwise
+     `NOT_TRUSTED`.
 5. Unless the operation is a `probe`, the routes must agree on what the
    instance is: otherwise `IDENTITY_MISMATCH` (8.4).
 6. For a `probe`, the result is `ALLOW`. The probe is how identity and
@@ -629,10 +634,14 @@ its `search_read` is recorded as denied too, so the next request is refused by t
 
    The refusal carries the finding's evidence.
 9. The permission on that route:
-   - `SUPPORTED` gives `ALLOW`;
    - `DENIED` gives `ACCESS_DENIED`;
-   - `UNKNOWN` gives **`ATTEMPT`**: the call is read-only, so it is itself
-     the probe, and its result is recorded.
+   - for a `mutating` operation, `SUPPORTED` or `UNKNOWN` gives
+     **`CONFIRM`**: the change runs only with the confirmation the user gave
+     to its preview (oql.md, 6.3), and a past success is never a
+     confirmation;
+   - otherwise `SUPPORTED` gives `ALLOW`, and `UNKNOWN` gives **`ATTEMPT`**:
+     the call is read-only, so it is itself the probe, and its result is
+     recorded.
 
 Every `Gate` names its route, its `support` level and `verified`.
 
@@ -658,7 +667,7 @@ It never holds a secret.
 | `no_route` | no configured route of the instance can run the operation |
 | `not_trusted` | the route runs a program, and the workspace is not trusted |
 | `identity_mismatch` | the routes of one instance disagree on what it is |
-| `read_only` | a mutating operation; none is allowed yet |
+| `read_only` | a change on a route or a resource that allows none, or without its confirmation |
 | `network` | no answer, a TLS failure, a timeout, or the program did not start |
 | `unexpected_response` | an answer Turbodoo cannot interpret |
 
@@ -901,12 +910,17 @@ said the routes agree. Docker and ssh were not run against real hosts.
   against test instances only (#12).
 - The target identity is explicit: every result and problem names the
   instance, the route and the database.
-- **Read-only**:
-  - `records.write` is `UNSUPPORTED` by policy, and `mutating` operations
-    are refused;
-  - a future write needs an accepted design, a visible plan, the target and
-    database identity, a confirmation and a recovery plan;
-  - a capability is never enough on its own to authorize a write.
+- **Changes to records** follow [oql.md](oql.md), section 6, and nothing
+  else changes data:
+  - only through a JSON-2 route whose settings say `"writes": true`, for the
+    user's own instances or in a trusted workspace; every other route, and
+    every source root, stays read-only;
+  - each change is previewed (the target, the statement, the exact records),
+    confirmed on its own, applied to the previewed ids only, and written to
+    a journal outside the workspace first; Undo writes the reverse statement
+    for the user to read;
+  - a capability is never enough on its own to authorize a write: `CONFIRM`
+    needs the user's confirmation every time.
 - No route inherits privileges from another, and no refusal falls back to
   another route.
 - Programs run only in trusted workspaces, with argument lists and no shell

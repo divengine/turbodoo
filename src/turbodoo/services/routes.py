@@ -119,3 +119,8 @@ class Adapter:
     async def field_modules(self, target: Target, model: str, offset: int, limit: int) -> Page:
         raise fail(target, ErrorCode.UNSUPPORTED, f"reading fields' modules is not available on {self.kind.value} "
                    "routes")
+
+    async def call(self, target: Target, model: str, method: str, params: Mapping[str, object],
+                   operation: str) -> object:
+        """One public ORM method with named parameters (OQL, docs/architecture/oql.md, 4): the decoded answer."""
+        raise fail(target, ErrorCode.UNSUPPORTED, f"OQL is not available on {self.kind.value} routes")

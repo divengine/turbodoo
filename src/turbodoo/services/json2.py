@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The JSON-2 route: Odoo 19 and 20's external API, read-only, with the standard library only (#6).
+"""The JSON-2 route: Odoo 19 and 20's external API, with the standard library only (#6). It reads, and it
+changes records only for OQL, through ``call`` and the gate's ``CONFIRM`` (docs/architecture/oql.md, 6).
 
 What Odoo serves, read in the 19.0 and 20.0 sources (``addons/rpc/controllers``, ``odoo/http``):
 
@@ -20,7 +21,8 @@ What Odoo serves, read in the 19.0 and 20.0 sources (``addons/rpc/controllers``,
 What this adapter does with them: ``probe`` reads the version and ``res.users/context_get`` (the key's user);
 ``models`` (``ir.model``), ``modules`` (``ir.module.module``) and ``fields`` (``fields_get``) read one
 bounded page each; so do ``catalogue`` (``ir.model`` with the modules that own each model) and
-``field_modules`` (one model's ``ir.model.fields``, with the modules that own each field). It never follows a redirect (a secret goes only to the route's origin), never sends a
+``field_modules`` (one model's ``ir.model.fields``, with the modules that own each field); ``call`` sends one of
+``OQL_METHODS`` with its named parameters. It never follows a redirect (a secret goes only to the route's origin), never sends a
 plain-HTTP key through a proxy, reads at most ``MAX_BYTES`` of an answer, and classifies every failure:
 
 =========================================  ===================================================
@@ -64,6 +66,9 @@ CATALOGUE_FIELDS = ["model", "name", "state", "transient", "abstract", "modules"
 FIELD_MODULE_FIELDS = ["name", "modules"]
 MODULE_FIELDS = ["name", "shortdesc", "state", "latest_version", "author", "application"]
 FIELD_ATTRIBUTES = ["type", "string", "relation", "required", "readonly", "store", "selection"]
+# the public methods OQL calls (docs/architecture/oql.md, 4); nothing else goes through ``call``
+OQL_METHODS = frozenset({"web_search_read", "search_count", "formatted_read_group", "search", "read", "write",
+                         "create", "unlink"})
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -227,6 +232,16 @@ class Json2Adapter(Adapter):
     async def modules(self, target: Target, offset: int, limit: int) -> Page:
         return await self._page(target, "ir.module.module", MODULE_FIELDS, "name", offset, limit,
                                 "instances.modules")
+
+    async def call(self, target: Target, model: str, method: str, params: Mapping[str, object],
+                   operation: str) -> object:
+        if not MODEL.fullmatch(model):
+            raise fail(target, ErrorCode.UNSUPPORTED, f"{model!r} is not a model name (res.partner)", model=model,
+                       method=method)
+        if method not in OQL_METHODS:
+            raise fail(target, ErrorCode.UNSUPPORTED, f"Turbodoo does not call {method} through OQL", model=model,
+                       method=method)
+        return await self._call(target, model, method, params, operation)
 
     async def fields(self, target: Target, model: str, offset: int, limit: int) -> Page:
         if not MODEL.fullmatch(model):

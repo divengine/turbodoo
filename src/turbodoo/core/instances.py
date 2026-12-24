@@ -99,6 +99,7 @@ class RouteDef:
     user: str | None = None           # ssh: the login on the host (not a secret)
     port: int | None = None           # ssh
     interactive: bool = False         # shell routes: Instances > Odoo shell may open an Odoo shell on a terminal
+    writes: bool = False              # json2: OQL may change records, each change confirmed (oql.md, 6.1)
 
     @property
     def origin(self) -> str | None:
@@ -138,7 +139,7 @@ class InstanceDef:
 # ------------------------------------------------------------------ validation
 COMMON_ROUTE_KEYS = frozenset({"name", "kind", "credential"})
 ROUTE_KEYS = {
-    RouteKind.JSON2: frozenset({"url", "insecure_http"}),
+    RouteKind.JSON2: frozenset({"url", "insecure_http", "writes"}),
     RouteKind.LEGACY_RPC: frozenset({"url", "insecure_http"}),
     RouteKind.ODOO_SHELL: frozenset({"python", "odoo_bin", "config", "interactive"}),
     RouteKind.DOCKER_EXEC: frozenset({"compose_file", "service", "container", "odoo_bin", "config", "interactive"}),
@@ -288,6 +289,12 @@ def _route(data: object, index: int, database: str | None, out: _Collector) -> R
             if message:
                 out.bad(f"{where}.url", message, name)
             fields.update(url=normalised, insecure_http=insecure)
+        if kind is RouteKind.JSON2:
+            writes = data.get("writes", False)
+            if not isinstance(writes, bool):  # changes to records: only an explicit true allows them
+                out.bad(f"{where}.writes", "writes is true or false", name)
+                writes = False
+            fields["writes"] = writes
     else:
         if database is None:
             out.bad(where, f"a {kind.value} route opens one database: set the instance's database", name)
@@ -371,6 +378,8 @@ def dump_route(route: RouteDef) -> dict[str, object]:
         data["url"] = route.url
         if route.insecure_http:
             data["insecure_http"] = True
+        if route.writes:
+            data["writes"] = True
     else:
         for key in sorted(ROUTE_KEYS[route.kind], key=_ROUTE_ORDER.index):
             value = getattr(route, key)
