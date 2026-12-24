@@ -104,6 +104,8 @@ so none is stated here.
     settings) and `turboframe.testing.terminal` (the acceptance fixtures, sandbox, process check and
     checkpoints; `turboframe[terminal]` installs tui-test and psutil).
 - [Textual](https://github.com/Textualize/textual): MIT.
+- [tzdata](https://github.com/python/tzdata), on Windows only: Apache-2.0. The IANA time zone database for
+  Python's `zoneinfo`, which OQL's `today()` uses for the API user's time zone (Linux has the system's).
 - [textual-vision](https://github.com/karellen/textual-vision) 0.0.1:
   Apache-2.0, pinned exactly.
 - [pygls](https://github.com/openlawlibrary/pygls) and its
