@@ -25,6 +25,10 @@ for package in ("avt", "winpty") if sys.platform == "win32" else ("avt",):
     datas += d
     binaries += b
     hiddenimports += h
+# The time zones of OQL's today() on Windows: zoneinfo reads tzdata's files by name, so they travel as data.
+if sys.platform == "win32":
+    datas += collect_data_files("tzdata")
+    hiddenimports += collect_submodules("tzdata")
 # The license texts of everything inside, beside the package: turbodoo about --licenses shows them. A license
 # without its text stops the build (packaging/licenses.py).
 sys.path.insert(0, SPECPATH)
