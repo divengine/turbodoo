@@ -9,8 +9,8 @@ from datetime import date, datetime
 import pytest
 
 from turbodoo.core.livemodels import LiveField as F
-from turbodoo.core.oql import (MAX_CHANGE, Call, Context, Delete, Insert, OqlError, Select, Update, compile_statement,
-                               parse, statement_at)
+from turbodoo.core.oql import (MAX_CHANGE, Call, Context, Delete, Insert, NotLoaded, OqlError, Select, Update,
+                               compile_statement, issues, parse, statement_at, suggest)
 
 MODELS = {
     "res.partner": {
@@ -320,3 +320,72 @@ def test_a_select_changes_nothing():
         p.change([1])
     with pytest.raises(ValueError):
         p.search()
+
+
+# ------------------------------------------------------------------ the editor: problems and completion
+
+def loaded(*models: str):
+    """The fields of ``models`` are read; any other model raises NotLoaded."""
+    def fields(model: str):
+        if model not in models:
+            raise NotLoaded(model)
+        return MODELS.get(model)
+    return fields
+
+
+DESCRIPTIONS = {"res.partner": "Contact", "res.country": "Country", "sale.order": "Sales Order",
+                "res.partner.category": "Partner Tags"}
+
+
+def test_issues_underline_each_statement_s_first_problem():
+    source = "SELECT nmae FROM res.partner;\nSELECT name FRM res.partner;\nUPDATE res.partner SET name = 'x'"
+    found = issues(source, loaded("res.partner"))
+    assert [(source[i.start:i.end], i.message) for i in found] == [
+        ("nmae", "res.partner has no field 'nmae' (did you mean name?)"),
+        ("FRM", "expected FROM, got 'FRM'"),
+        ("UPDATE", "UPDATE needs a WHERE; to change every record, say so: WHERE id > 0"),
+    ]
+
+
+def test_issues_check_names_only_where_the_fields_are_read():
+    source = "SELECT nmae FROM sale.order"
+    assert issues(source, loaded("res.partner")) == []  # sale.order not read yet: its syntax only
+    assert issues(source) == []
+    assert issues("SELECT FROM sale.order")[0].message.startswith("expected a field")
+
+
+def test_an_open_string_is_one_issue_to_the_end_of_it():
+    (issue,) = issues("SELECT name FROM res.partner WHERE name = 'abc")
+    assert (issue.start, issue.end, issue.message) == (42, 46, "this string is not closed: a quote is missing")
+
+
+def test_suggestions_at_the_start_are_statements():
+    assert suggest("", 0, DESCRIPTIONS, loaded()).items == (("SELECT", "keyword"), ("UPDATE", "keyword"),
+                                                            ("INSERT INTO", "keyword"), ("DELETE FROM", "keyword"))
+    assert suggest("SELECT 1; del", 13, DESCRIPTIONS, loaded()).items == (("DELETE FROM", "keyword"),)
+
+
+def test_suggestions_after_from_are_models_with_their_description():
+    found = suggest("SELECT name FROM res.p", 22, DESCRIPTIONS, loaded())
+    assert (found.start, found.prefix) == (17, "res.p")
+    assert found.items == (("res.partner", "Contact"), ("res.partner.category", "Partner Tags"))
+    assert suggest("UPDATE sale", 11, DESCRIPTIONS, loaded()).items == (("sale.order", "Sales Order"),)
+
+
+def test_suggestions_follow_paths_and_aliases_to_the_fields():
+    found = suggest("SELECT country_id.c FROM res.partner", 19, DESCRIPTIONS, loaded("res.partner", "res.country"))
+    assert (found.start, found.prefix, found.items) == (18, "c", (("code", "char"),))
+    found = suggest("SELECT p.em FROM res.partner p", 11, DESCRIPTIONS, loaded("res.partner"))
+    assert found.items == (("email", "char"),)
+    found = suggest("SELECT o.name FROM sale.order o JOIN res.partner p ON o.partner_id = p.id WHERE p.co", 84,
+                    DESCRIPTIONS, loaded("sale.order", "res.partner"))
+    assert found.items == (("country_id", "many2one → res.country"),)
+
+
+def test_suggestions_mix_fields_and_clauses_and_say_which_fields_to_read():
+    found = suggest("SELECT name FROM res.partner WHERE act", 38, DESCRIPTIONS, loaded("res.partner"))
+    assert found.items == (("active", "boolean"),)
+    found = suggest("SELECT name FROM res.partner WHERE name = 'a' AN", 48, DESCRIPTIONS, loaded("res.partner"))
+    assert ("AND", "keyword") in found.items
+    assert suggest("SELECT st FROM sale.order", 9, DESCRIPTIONS, loaded()).need == "sale.order"
+    assert suggest("SELECT name FROM res.partner WHERE name = 'ab", 45, DESCRIPTIONS, loaded()).items == ()

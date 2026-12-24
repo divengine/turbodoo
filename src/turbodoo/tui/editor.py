@@ -6,7 +6,7 @@ TurboFrame's editor is the one this module held (Borland's block selection over 
 keeping the indentation, the language server's diagnostics, completion, signature, documentation and hover,
 git's and the debugger's gutter marks). Turbodoo says what its languages are:
 
-- its suffixes (``LANGUAGES``: SCSS, and ``.po`` files as plain text);
+- its suffixes (``LANGUAGES``: SCSS, OQL, and ``.po`` files as plain text);
 - Python is the language the language server knows (completion, signatures, hovers, Ctrl+click), where a
   click on a line number toggles a breakpoint, and where a line ending in ``:`` indents the next one more;
 - Ctrl+click follows Odoo's references in XML, HTML and JavaScript too (``turbodoo.tui.frontend``);
@@ -29,7 +29,8 @@ from turbodoo.tui import grammars
 LANGUAGES: dict[str, str | None] = {
     ".py": "python", ".xml": "xml", ".js": "javascript", ".css": "css", ".scss": "scss", ".json": "json",
     ".md": "markdown", ".yml": "yaml", ".yaml": "yaml", ".toml": "toml", ".sql": "sql", ".sh": "bash",
-    ".html": "html", ".htm": "html", ".rst": None, ".csv": None, ".po": None, ".pot": None, ".txt": None}
+    ".html": "html", ".htm": "html", ".rst": None, ".csv": None, ".po": None, ".pot": None, ".txt": None,
+    ".oql": "oql"}
 NAVIGABLE = frozenset({"xml", "html", "javascript"})  # Ctrl+click follows Odoo's references there
 
 
@@ -42,14 +43,14 @@ class CodeEditor(_tf.CodeEditor):
     """One file's text, highlighted, as a selectable Turbo Vision view: Turbodoo's languages."""
 
     LANGUAGES = LANGUAGES
-    SMART_LANGUAGES = frozenset({"python"})
+    SMART_LANGUAGES = frozenset({"python", "oql"})  # Python: the language server; OQL: turbodoo.tui.oql
     NAVIGABLE = NAVIGABLE
     BREAKPOINT_LANGUAGES = frozenset({"python"})
     INDENT_AFTER = (":",)
-    NO_COMPLETION = N_("Completion is for Python files that can be edited.")
+    NO_COMPLETION = N_("Completion is for Python and OQL files that can be edited.")
 
     def register_languages(self) -> None:
-        grammars.register(self)  # QWeb in XML and HTML, SCSS
+        grammars.register(self)  # QWeb in XML and HTML, SCSS, OQL
 
 
 class EditorWindow(_tf.EditorWindow):

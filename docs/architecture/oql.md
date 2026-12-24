@@ -246,9 +246,11 @@ One pull request each. A step starts when the one before is merged.
 1. **The language**: `core.oql`, the functions and the compilation into calls, with unit tests only. Done
    (#68).
 2. **Calls and changes**: JSON-2 reads and writes, the gate (`writes`, `CONFIRM`), previews, the journal and Undo,
-   tested against FakeOdoo. targets-and-capabilities.md is updated here.
-3. **`.oql` in the editor**: colours, errors, completion, Run > Run.
-4. **The OQL console** on `RecordTable`. TurboFrame v0.7.0 is already pinned (#67).
+   tested against FakeOdoo. targets-and-capabilities.md is updated here. Done (#69).
+3. **`.oql` in the editor**: colours (SQL's grammar), problems once the keys stop, completion of models, fields
+   and paths, and the window's instance (its first line, the one chosen, or the only one).
+4. **The OQL console** on `RecordTable`, with Run > Run (Ctrl+F9) in a `.oql` window, which needs the console to
+   show its results. TurboFrame v0.7.0 is already pinned (#67).
 5. **Documentation and release**: a wiki page with pictures, the settings, the keys, the release notes, and the
    divengine.org page.
 
