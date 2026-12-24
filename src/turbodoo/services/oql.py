@@ -447,6 +447,16 @@ class Journal:
             return []
         return sorted(self.folder.glob("*.json"), reverse=True)
 
+    def undo_file(self, entry: Mapping[str, object], text: str) -> Path:
+        """Undo's statements in a file beside the journal (private, never in the workspace), to open and read."""
+        name = f"undo-{str(entry.get('time', '')).replace('-', '').replace(':', '').replace(' ', 'T')}.oql"
+        path = self.folder / name
+        self.folder.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text)
+        return path
+
     def prune(self, now: datetime, days: int = JOURNAL_DAYS) -> int:
         """Remove the entries older than ``days`` (by the time in their name); how many were removed."""
         limit = (now - timedelta(days=days)).strftime("%Y%m%dT%H%M%S")
@@ -455,6 +465,9 @@ class Journal:
             if path.name[:15] < limit:
                 path.unlink(missing_ok=True)
                 removed += 1
+        for path in self.folder.glob("undo-*.oql") if self.folder.is_dir() else ():
+            if path.name[5:20] < limit:
+                path.unlink(missing_ok=True)
         return removed
 
 

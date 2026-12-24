@@ -9,7 +9,7 @@ underlined once the keys stop, and completion of models, fields and paths from t
   so through the gate of its route: read once per run, never written.
 - Problems: the syntax of every statement, and the names of those whose models' fields are read.
 
-Running a statement (Run > Run) and the results' table are the OQL console's (step 4).
+Running a statement (Run > Run) and its results are the OQL console's: turbodoo.tui.oql_console.
 """
 
 from __future__ import annotations
@@ -108,7 +108,11 @@ class OqlEditorMixin:
         return json2_instances(inspector) if inspector is not None else []
 
     def oql_instance(self, window) -> str | None:
-        """The window's instance without asking: its first line, the one chosen for it, or the only one."""
+        """The window's instance without asking: an OQL console's own, the file's first line, the one chosen for
+        it, or the only one."""
+        fixed = getattr(window, "oql_fixed_instance", None)
+        if fixed is not None:
+            return fixed
         names = self._oql_json2()
         named = directive_instance(window.editor.text)
         if named is not None:
@@ -120,6 +124,9 @@ class OqlEditorMixin:
 
     async def oql_choose_instance(self, window) -> str | None:
         """Ask which instance the window uses (when its first line does not say), and remember it."""
+        fixed = getattr(window, "oql_fixed_instance", None)
+        if fixed is not None:
+            return fixed
         named = directive_instance(window.editor.text)
         names = self._oql_json2()
         if named is not None:
@@ -128,6 +135,14 @@ class OqlEditorMixin:
                     name=named), timeout=4)
                 return None
             return named
+        chosen = await self.oql_ask_instance(self._oql_chosen.get(id(window)))
+        if chosen is not None:
+            self._oql_chosen[id(window)] = chosen
+        return chosen
+
+    async def oql_ask_instance(self, current: str | None = None) -> str | None:
+        """An instance with a JSON-2 route: the only one, or the one chosen in ``InstanceDialog``."""
+        names = self._oql_json2()
         if not names:
             self.notify(_("No instance of this workspace has a JSON-2 route: Instances > Manage connections adds "
                           "one."), timeout=4)
@@ -136,11 +151,9 @@ class OqlEditorMixin:
             return names[0]
         instances = self.inspector().opened.workspace.instances
         rows = [f"{n}  {instances[n].label or ''}".rstrip() for n in names]
-        current = self._oql_chosen.get(id(window))
         dialog = InstanceDialog(names, rows, names.index(current) if current in names else 0)
         if await self.run_dialog(dialog) != Command.OK or dialog.chosen is None:
             return None
-        self._oql_chosen[id(window)] = dialog.chosen
         return dialog.chosen
 
     def oql_session(self, name: str) -> OqlSession | None:

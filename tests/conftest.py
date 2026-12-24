@@ -15,10 +15,12 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture(autouse=True)
-def own_settings(isolated_config, monkeypatch):
+def own_settings(isolated_config, monkeypatch, tmp_path_factory):
     """The user's settings and caches are never read or written: TurboFrame's isolated_config (XDG on Linux
-    and macOS, APPDATA and LOCALAPPDATA on Windows); the interface in English."""
+    and macOS, APPDATA and LOCALAPPDATA on Windows), and a state folder of its own (OQL's journal); the interface
+    in English."""
     monkeypatch.setenv("LANGUAGE", "en")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("state")))
 
 
 @pytest.fixture(autouse=True)

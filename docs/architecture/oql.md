@@ -168,7 +168,9 @@ in the workspace, because it holds business data that must not reach git. It rec
 - for `INSERT`, the ids that `create` returned (added after the call);
 - for `DELETE`, the values read for the preview, kept for reference.
 
-**Undo** writes the reverse statement into a new editor window, and never runs it:
+**Undo** (Instances > OQL journal) writes the reverse statement into a new editor window, and never runs it. The
+window's file is kept beside the journal (`undo-<time>.oql`, readable by the user only, removed with the journal's
+entries), never in the workspace; its first line names the instance:
 - `UPDATE ... SET <old values> WHERE id IN (...)` for an `UPDATE`, one statement per distinct set of old values;
 - `DELETE FROM ... WHERE id IN (...)` for an `INSERT`.
 
@@ -202,10 +204,12 @@ settings.
 - at the top, an editor for one or more statements, with the same colours, errors and completion as `.oql` files,
   and a history of the statements run (Up and Down on an empty editor);
 - at the bottom, the results in TurboFrame's `RecordTable` (TurboFrame v0.7.0, `turboframe.ui.data`). It loads pages
-  as one scrolls, sorts by column and filters. A many2one cell shows its name; the table's actions menu (Alt+F10) offers
-  a query on that record of the comodel.
+  as one scrolls, sorts by a click on a column's title (plain stored fields, on the server) and filters as one types
+  over it (the text columns hold the text, on the server). A many2one cell shows its name; the table's actions menu
+  (Alt+F10) offers a query on that record of the comodel.
 
-Under the table: the target, the number of records, the time taken, and the calls sent (Details).
+Between the editor and the table: the number of records, the time taken and the number of calls, then the target.
+The calls themselves are in the actions menu (Calls details).
 
 The table's own cell editing (F2) is **off** in 0.4.0. A change is always a statement with its preview.
 
@@ -214,7 +218,7 @@ Actions on the results:
   `env['res.partner'].search_read([('country_id.code', '=', 'SR')], ['name', 'email'])`. **Send to Odoo shell**
   writes it at the prompt of an open shell window, as the shell assistant does: it writes, never runs.
 - **Copy as CSV**: the rows loaded so far, tab-separated, for a spreadsheet.
-- **Save as .oql**: the editor's text into a file of the workspace.
+- **Save as .oql**: the editor's text into a file of the workspace, with the instance on its first line.
 
 ## 9. Safety
 
@@ -236,7 +240,8 @@ The console and `.oql` windows work in web mode as in the terminal. The confirma
 | `turbodoo.services.oql` | runs the calls through the JSON-2 adapter: pages, previews, changes, the journal |
 | `turbodoo.services.json2` | the public methods of section 4, beside the current reads |
 | `turbodoo.core.sessions` | the `CONFIRM` decision and the `writes` setting (6.1, 6.2) |
-| `turbodoo.tui.oql` | the console, the confirmation dialog, Undo, the `.oql` language in the editor |
+| `turbodoo.tui.oql` | the `.oql` language in the editor: problems, completion, the window's instance |
+| `turbodoo.tui.oql_console` | the console, Run > Run, the confirmation dialog, the journal and Undo, the table's actions |
 
 ## 12. Steps
 
@@ -248,9 +253,10 @@ One pull request each. A step starts when the one before is merged.
 2. **Calls and changes**: JSON-2 reads and writes, the gate (`writes`, `CONFIRM`), previews, the journal and Undo,
    tested against FakeOdoo. targets-and-capabilities.md is updated here. Done (#69).
 3. **`.oql` in the editor**: colours (SQL's grammar), problems once the keys stop, completion of models, fields
-   and paths, and the window's instance (its first line, the one chosen, or the only one).
+   and paths, and the window's instance (its first line, the one chosen, or the only one). Done (#71).
 4. **The OQL console** on `RecordTable`, with Run > Run (Ctrl+F9) in a `.oql` window, which needs the console to
-   show its results. TurboFrame v0.7.0 is already pinned (#67).
+   show its results; the confirmation dialog, Instances > OQL journal with Undo, and the table's actions
+   (`turbodoo.tui.oql_console`). TurboFrame v0.7.0 is already pinned (#67).
 5. **Documentation and release**: a wiki page with pictures, the settings, the keys, the release notes, and the
    divengine.org page.
 
