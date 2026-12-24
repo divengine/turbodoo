@@ -115,6 +115,10 @@ class LspMixin(_tf.LspMixin):
         return status
 
     # ------------------------------------------------------------ Turbodoo's ways
+    def lsp_wants(self, editor) -> bool:
+        """Python files only: OQL's completion and problems are Turbodoo's own (turbodoo.tui.oql)."""
+        return super().lsp_wants(editor) and editor.language == "python"
+
     def lsp_quiet_here(self, editor, line: str) -> bool:
         """In a comment or a string: no names to complete there."""
         return line.lstrip().startswith("#") or bool(line.count('"') % 2) or bool(line.count("'") % 2)

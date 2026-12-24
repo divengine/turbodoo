@@ -27,7 +27,8 @@ from turbodoo.core.livemodels import LiveField
 
 __all__ = ["AGGREGATES", "FUNCTIONS", "GRANULARITIES", "MAX_CHANGE", "Call", "Column", "Compare", "Context",
            "Delete", "Function", "Insert", "Item", "Join", "Logic", "Name", "Not", "OqlError", "OrderTerm", "Plan",
-           "Select", "Token", "Update", "cell", "compile_statement", "literal", "parse", "statement_at", "tokenize"]
+           "Issue", "NotLoaded", "Select", "Suggestions", "Token", "Update", "cell", "compile_statement", "issues",
+           "literal", "parse", "statement_at", "suggest", "tokenize"]
 
 MAX_CHANGE = 1000  # records in one UPDATE, DELETE or INSERT (section 6.3)
 AGGREGATES = ("count", "sum", "avg", "min", "max")
@@ -580,22 +581,27 @@ class _Parser:
                        f"got {_got(token)}", token.pos)
 
 
-def parse(source: str) -> list[Statement]:
-    """Every statement of ``source``, in order. A ``;`` inside a string never splits; empty statements are skipped."""
+def _segments(tokens: Sequence[Token]) -> list[list[Token]]:
+    """The tokens of each statement (``;`` between them), empty statements left out."""
     segments: list[list[Token]] = [[]]
-    for token in tokenize(source):
+    for token in tokens:
         if token.kind == "eof":
             break
         if token.kind == "op" and token.value == ";":
             segments.append([])
         else:
             segments[-1].append(token)
-    statements = []
-    for segment in segments:
-        if segment:
-            end = segment[-1].end
-            statements.append(_Parser([*segment, Token("eof", None, end, end)], source).statement())
-    return statements
+    return [s for s in segments if s]
+
+
+def _parse_segment(segment: list[Token], source: str) -> Statement:
+    end = segment[-1].end
+    return _Parser([*segment, Token("eof", None, end, end)], source).statement()
+
+
+def parse(source: str) -> list[Statement]:
+    """Every statement of ``source``, in order. A ``;`` inside a string never splits; empty statements are skipped."""
+    return [_parse_segment(segment, source) for segment in _segments(tokenize(source))]
 
 
 def statement_at(source: str, offset: int) -> tuple[int, int] | None:
@@ -1065,3 +1071,151 @@ def compile_statement(statement: Statement, fields: Fields, context: Context = C
                   for name, value in statement.assignments}
         return Plan("update", statement, model, domain, limit=statement.limit, functions=tuple(seen), values=values)
     return Plan("delete", statement, model, domain, limit=statement.limit, functions=tuple(seen))
+
+
+# ------------------------------------------------------------------ the editor: problems and completion
+
+class NotLoaded(Exception):
+    """Raised by a ``Fields`` callable for a model whose fields are not read yet: the caller reads them, or skips
+    what needs them."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__(model)
+        self.model = model
+
+
+CHECK_CONTEXT = Context(date(2000, 1, 1), datetime(2000, 1, 1), 1, 1)  # values only to check names, never sent
+
+
+@dataclass(frozen=True)
+class Issue:
+    """A problem of the text, as the editor underlines it: ``start`` and ``end`` offsets."""
+
+    start: int
+    end: int
+    message: str
+    severity: str = "error"
+
+
+def _issue(source: str, error: OqlError, fallback: int) -> Issue:
+    pos = error.pos if error.pos is not None else fallback
+    match = re.match(r"'(?:[^'\\\n]|\\.)*'?|[A-Za-z_][\w.]*|\S", source[pos:])
+    end = pos + (len(match.group()) if match else 1)
+    message = str(error)
+    if error.suggestions:
+        message += f" (did you mean {', '.join(error.suggestions[:3])}?)"
+    return Issue(pos, max(end, pos + 1), message)
+
+
+def issues(source: str, fields: Fields | None = None, context: Context = CHECK_CONTEXT) -> list[Issue]:
+    """The problems of every statement of ``source``: its syntax, and with ``fields`` its names (a statement
+    whose models are not read yet, ``NotLoaded``, is checked for its syntax only)."""
+    try:
+        tokens = tokenize(source)
+    except OqlError as error:
+        return [_issue(source, error, 0)]
+    found = []
+    for segment in _segments(tokens):
+        try:
+            statement = _parse_segment(segment, source)
+            if fields is not None:
+                compile_statement(statement, fields, context)
+        except OqlError as error:
+            found.append(_issue(source, error, segment[0].pos))
+        except NotLoaded:
+            continue
+    return found
+
+
+@dataclass(frozen=True)
+class Suggestions:
+    """What may be written at the cursor: the items replace ``source[start:cursor]`` (``prefix``). ``need`` names
+    a model whose fields must be read first (then ask again)."""
+
+    start: int
+    prefix: str
+    items: tuple[tuple[str, str], ...] = ()   # (what is written, what it is)
+    need: str | None = None
+
+
+STATEMENTS = ("SELECT", "UPDATE", "INSERT INTO", "DELETE FROM")
+CLAUSES = ("FROM", "JOIN", "ON", "WHERE", "AND", "OR", "NOT", "IN", "IS NULL", "IS NOT NULL", "LIKE", "ILIKE",
+           "GROUP BY", "ORDER BY", "ASC", "DESC", "LIMIT", "OFFSET", "SET", "VALUES", "AS", "COUNT(*)", "SUM(",
+           "AVG(", "MIN(", "MAX(", "TRUE", "FALSE", "NULL", "CHILD_OF", "PARENT_OF")
+_MODEL_AFTER = frozenset({"FROM", "JOIN", "UPDATE", "INTO"})
+_WORD = re.compile(r"[A-Za-z_][\w.]*$")
+
+
+def _models_and_aliases(tokens: Sequence[Token]) -> tuple[str | None, dict[str, str]]:
+    """The statement's model (after FROM, UPDATE or INTO) and its aliases (FROM m a, JOIN m a)."""
+    model, aliases = None, {}
+    for i, token in enumerate(tokens[:-1]):
+        if token.kind == "kw" and token.value in _MODEL_AFTER and tokens[i + 1].kind == "ident":
+            name = str(tokens[i + 1].value)
+            if token.value != "JOIN" and model is None:
+                model = name
+            following = tokens[i + 2] if i + 2 < len(tokens) else None
+            if token.value in ("FROM", "JOIN") and following is not None and following.kind == "ident":
+                aliases[str(following.value)] = name
+    return model, aliases
+
+
+def suggest(source: str, offset: int, models: Mapping[str, str], fields: Fields) -> Suggestions:
+    """What may be written at ``offset``: statement keywords at the start, models after FROM, JOIN, UPDATE and
+    INTO, otherwise the fields along the dotted path being written (through aliases and many2one fields) and
+    the clauses. ``models`` maps each model to its description; ``fields`` may raise ``NotLoaded``."""
+    match = _WORD.search(source[:offset])
+    word = match.group() if match else ""
+    start = offset - len(word)
+    try:
+        before = [t for t in tokenize(source[:start]) if t.kind != "eof"]
+    except OqlError:
+        return Suggestions(offset, "")  # inside a string
+    try:
+        whole = [t for t in tokenize(source) if t.kind != "eof"]
+    except OqlError:
+        whole = before
+    last_semicolon = max((i for i, t in enumerate(before) if t.kind == "op" and t.value == ";"), default=-1)
+    before = before[last_semicolon + 1:]
+    statement = [t for t in whole if t.pos >= (before[0].pos if before else start)]
+    cut = next((i for i, t in enumerate(statement) if t.kind == "op" and t.value == ";" and t.pos >= start), None)
+    statement = statement[:cut]
+    upper = word.upper()
+
+    def keywords(choices: Sequence[str]) -> list[tuple[str, str]]:
+        return [(k, "keyword") for k in choices if k.startswith(upper)] if word else [(k, "keyword") for k in choices]
+
+    if not before:
+        return Suggestions(start, word, tuple(keywords(STATEMENTS)))
+    previous = before[-1]
+    if previous.kind == "kw" and previous.value in _MODEL_AFTER:
+        low = word.lower()
+        names = sorted(m for m in models if low in m.lower())
+        names.sort(key=lambda m: not m.lower().startswith(low))
+        return Suggestions(start, word, tuple((m, models[m]) for m in names))
+    model, aliases = _models_and_aliases(statement)
+    head, _, last = word.rpartition(".")
+    parts = head.split(".") if head else []
+    current = model
+    if parts and parts[0] in aliases:
+        current = aliases[parts.pop(0)]
+    if current is None:
+        return Suggestions(start + len(head) + (1 if head else 0), last, tuple(keywords(CLAUSES)))
+    try:
+        for part in parts:
+            found = (fields(current) or {}).get(part)
+            if found is None or not found.relation:
+                return Suggestions(offset, "")
+            current = found.relation
+        known = fields(current) or {}
+    except NotLoaded as missing:
+        return Suggestions(start, word, need=missing.model)
+    low = last.lower()
+    items = [(name, f.describe()) for name, f in sorted(known.items()) if low in name.lower()]
+    items.sort(key=lambda item: not item[0].lower().startswith(low))
+    if not head:
+        items += [a for a in [(alias, f"alias of {m}") for alias, m in aliases.items()] if a[0].startswith(last)]
+        if word:
+            items += keywords(CLAUSES)
+    return Suggestions(offset - len(last), last, tuple(items))
+

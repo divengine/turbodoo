@@ -114,6 +114,7 @@ from turbodoo.tui.lsp import (
 )
 from turbodoo.tui.git import GIT_COMMANDS, DiffWindow, GitLogWindow, GitMixin, _GitWindow
 from turbodoo.tui.models import CM_MODELS, CM_MODELS_SOURCE, ModelsMixin, ModelsWindow
+from turbodoo.tui.oql import OqlEditorMixin
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.rad_web import CM_ADD_COMPONENT, CM_ADD_CONTROLLER, RadWebMixin
@@ -178,9 +179,9 @@ class WelcomeWindow(Window):
                          id="welcome-keys", markup=False)
 
 
-class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMixin, DebugMixin, ScaffoldMixin,
-                  RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin, OdooShellMixin,
-                  ShellAssistMixin, EditorMixin, SearchMixin, DesktopApp):
+class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, OqlEditorMixin, LspMixin, DebugMixin,
+                  ScaffoldMixin, RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin,
+                  OdooShellMixin, ShellAssistMixin, EditorMixin, SearchMixin, DesktopApp):
     TITLE = "Turbodoo"
     # DesktopApp (TurboFrame) gives the desktop's CSS, Alt+1..9, the themes' start-up from the preferences
     # (colors_store: turbodoo.tui.colors.ColorsMixin), the bars, busy, run_dialog and the processes' lifecycle
@@ -238,6 +239,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, LspMix
         self._shell_init()
         self._workspace_init(workspace, python is not None and python != PythonSetup())
         self._connections_init()
+        self._oql_init()
 
     # ------------------------------------------------------------ the shell
     def init_menu_bar(self) -> Menu:

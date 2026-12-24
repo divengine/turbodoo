@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The editor's grammars beyond Textual's own: QWeb in XML and HTML, and SCSS on the CSS grammar.
+"""The editor's grammars beyond Textual's own: QWeb in XML and HTML, SCSS on the CSS grammar, OQL on SQL's.
 
 Textual's ``textual[syntax]`` ships tree-sitter grammars for XML, HTML,
 JavaScript and CSS, but none for SCSS. These are increments on its highlight
@@ -12,6 +12,8 @@ queries, registered on each editor:
   ``//`` comments, ``#{}`` interpolation or ``%placeholders``. Its error nodes
   are therefore not painted as errors (a valid SCSS file would show red
   everywhere); ``$variables`` inside them take the variables' colour.
+* OQL (``oql``, docs/architecture/oql.md): SQL's grammar and colours. What SQL does not know (``CHILD_OF``,
+  ``=ILIKE``) is not painted as an error: OQL's own problems are underlined by ``turbodoo.tui.oql``.
 
 Without tree-sitter (``textual[syntax]`` not installed) nothing is registered
 and the editor shows plain text, as before.
@@ -69,12 +71,15 @@ def queries() -> dict[str, str]:
             _queries["html"] = _edited(html, _HTML_EDITS)
         if css:
             _queries["scss"] = css.replace("(ERROR) @error", "") + _SCSS_EXTRA
+        sql = builtin("sql")
+        if sql:
+            _queries["oql"] = sql.replace("(ERROR) @error", "")
     return _queries
 
 
 def register(editor: TextArea) -> None:
-    """Teach ``editor`` QWeb's colours and the ``scss`` language (before its language is set)."""
+    """Teach ``editor`` QWeb's colours and the ``scss`` and ``oql`` languages (before its language is set)."""
     for name, query in queries().items():
-        language = get_language("css" if name == "scss" else name)
+        language = get_language({"scss": "css", "oql": "sql"}.get(name, name))
         if language is not None:
             editor.register_language(name, language, query)

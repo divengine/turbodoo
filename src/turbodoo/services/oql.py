@@ -30,8 +30,8 @@ from pathlib import Path
 from turbodoo.core.capabilities import PermissionKey, ServerIdentity
 from turbodoo.core.instances import RouteKind
 from turbodoo.core.livemodels import LiveField
-from turbodoo.core.oql import (MAX_CHANGE, Call, Context, OqlError, Plan, Statement, compile_statement, literal,
-                               parse)
+from turbodoo.core.oql import (MAX_CHANGE, Call, Context, NotLoaded, OqlError, Plan, Statement, compile_statement,
+                               literal, parse)
 from turbodoo.core.problems import ErrorCode, Outcome, Problem
 from turbodoo.core.sessions import Decision, OperationSpec
 from turbodoo.services.instances import Inspector
@@ -123,12 +123,6 @@ class Applied:
 
 
 # ------------------------------------------------------------------ the session
-
-class _Missing(Exception):
-    def __init__(self, model: str) -> None:
-        super().__init__(model)
-        self.model = model
-
 
 class OqlSession:
     """OQL on one instance, through one JSON-2 route (``route``, or the instance's first one)."""
@@ -225,6 +219,14 @@ class OqlSession:
         self._fields[model] = found
         return Outcome.success(found)
 
+    def knows(self, model: str) -> bool:
+        """Whether the model's fields were read (its name checked or found missing)."""
+        return model in self._fields
+
+    def known(self, model: str) -> Mapping[str, LiveField] | None:
+        """The fields read for ``model`` (None: the instance has no such model)."""
+        return self._fields[model]
+
     def statements(self, text: str) -> list[Statement]:
         """The statements of a text; raises ``OqlError``."""
         return parse(text)
@@ -238,13 +240,13 @@ class OqlSession:
 
         def known(model: str) -> Mapping[str, LiveField] | None:
             if model not in self._fields:
-                raise _Missing(model)
+                raise NotLoaded(model)
             return self._fields[model]
 
         for _ in range(64):  # each round reads the fields of one more model the statement names
             try:
                 return Outcome.success(compile_statement(statement, known, context.value))
-            except _Missing as missing:
+            except NotLoaded as missing:
                 read = await self.fields(missing.model)
                 if not read.ok:
                     return Outcome.failure(*read.problems)
