@@ -895,6 +895,94 @@ async def shell_assist(addons: Path) -> None:
             await app.lsp_stop()
 
 
+async def oql(addons: Path) -> None:
+    """OQL on the tests' fake JSON-2 server with demo partners: a .oql file with a problem underlined and
+    completion along a path, the console with a query's results, and the confirmation of an UPDATE."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+    from fake_odoo import KEY, FakeOdoo
+
+    from turbodoo.services import settings as store
+    from turbodoo.tui.oql_console import ChangeDialog
+
+    def field(kind: str, relation: str | None = None) -> dict:
+        return {"type": kind, "string": None, "relation": relation, "store": True, "readonly": False}
+
+    server = FakeOdoo()
+    server.fields["res.partner"] = {
+        "name": field("char"), "email": field("char"), "display_name": field("char"), "active": field("boolean"),
+        "city": field("char"), "credit_limit": field("float"), "country_id": field("many2one", "res.country")}
+    server.fields["res.country"] = {"name": field("char"), "code": field("char"), "display_name": field("char")}
+    for fields in server.fields.values():
+        for name, spec in fields.items():
+            spec["string"] = name.replace("_id", "").replace("_", " ").capitalize()
+    server.records["res.country"] = [{"id": 1, "name": "Suriname", "code": "SR"},
+                                     {"id": 2, "name": "Netherlands", "code": "NL"},
+                                     {"id": 3, "name": "Belgium", "code": "BE"}]
+    people = [("Anna Peters", "Paramaribo", 1, 500.0), ("Bram de Vries", "Utrecht", 2, 0.0),
+              ("Carla Mendes", "Paramaribo", 1, 1200.0), ("Dirk Janssens", "Ghent", 3, 250.0),
+              ("Eva Kromo", "Nieuw Nickerie", 1, 0.0), ("Femke Bakker", "Leiden", 2, 800.0),
+              ("Gerda Wong", "Paramaribo", 1, 300.0), ("Hugo Claes", "Antwerp", 3, 0.0)]
+    server.records["res.partner"] = [
+        {"id": 40 + n, "name": name, "email": name.split()[0].lower() + "@example.com", "active": True,
+         "city": city, "credit_limit": limit, "country_id": country}
+        for n, (name, city, country, limit) in enumerate(people)]
+    os.environ["ODOO_KEY"] = KEY
+    try:
+        settings = addons / ".turbodoo" / "settings.json"
+        settings.parent.mkdir(exist_ok=True)
+        settings.write_text(json.dumps({"schema": 1, "instances": {"dev": {"database": "library", "routes": [
+            {"name": "api", "kind": "json2", "url": server.url, "writes": True,
+             "credential": {"provider": "env", "variable": "ODOO_KEY"}}]}}}), encoding="utf-8")
+        store.trust(addons)
+        query = addons / "queries" / "partners.oql"
+        query.parent.mkdir(exist_ok=True)
+        query.write_text("-- turbodoo: instance=dev\n-- Partners in Suriname, by credit limit\n"
+                         "SELECT name, city, credt_limit\nFROM res.partner\n"
+                         "WHERE country_id.code = 'SR'\nORDER BY credit_limit DESC;\n",
+                         encoding="utf-8")
+        app = app_on(query)
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: "Partners in Suriname" in screen(app))
+            window = next(w for w in app.editors() if w.path == query)
+            await pilot.press("f5")  # zoomed
+            editor = window.editor
+            editor.focus()
+            editor.move_cursor((4, 17))  # after "country_id.": res.partner's and res.country's fields are read
+            await pilot.press("ctrl+space")
+            await until(pilot, lambda: any("credt_limit" in d.message for d in editor.diagnostics))
+            await until(pilot, lambda: editor.completing)
+            await settle(pilot, 6)
+            save(app, "oql-editor")
+            await pilot.press("escape")
+
+            console = app.oql_console("dev")
+            await until(pilot, lambda: console.is_mounted and app.focused is console.editor)
+            await pilot.press("f5")
+            console.editor.load_text("SELECT name, city, country_id, credit_limit\nFROM res.partner\n"
+                                     "WHERE active = TRUE\nORDER BY name")
+            console.editor.move_cursor((3, 13))
+            await pilot.press("ctrl+f9")
+            await until(pilot, lambda: console.table is not None and len(console.table.records) == 8
+                        and "8 of 8 rows" in screen(app))
+            console.table.focus()
+            await settle(pilot, 6)
+            save(app, "oql-console")
+
+            console.editor.load_text("UPDATE res.partner\nSET credit_limit = 100\n"
+                                     "WHERE country_id.code = 'SR' AND credit_limit = 0")
+            console.editor.focus()
+            console.editor.move_cursor((0, 3))
+            await pilot.press("ctrl+f9")
+            await until(pilot, lambda: isinstance(getattr(app.screen, "dialog", None), ChangeDialog)
+                        and app.screen.dialog.cancel_selected)
+            await settle(pilot, 6)
+            save(app, "oql-confirm")
+            await pilot.press("escape")
+            await until(pilot, lambda: "Cancelled" in screen(app))
+    finally:
+        server.close()
+
+
 MEMBER_PARTNER = "library_partner"  # extends res.partner, for the comparison with an instance
 PARTNER_LEVEL = '''from odoo import fields, models
 
@@ -908,7 +996,7 @@ DATABASE = "turbodoo_debug_demo"
 SHELL_DATABASE = "library_demo"
 SHOTS = [desktop, addons_explorer, new_module, add_model, add_fields, controllers, models_window, live_models,
          frontend, completion, debugging, workspace, colors, explorer, git, python_intelligence,
-         debug_odoo, odoo_shell, shell_assist]
+         debug_odoo, odoo_shell, shell_assist, oql]
 
 
 async def run(names: set[str], base: Path) -> None:

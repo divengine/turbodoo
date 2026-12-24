@@ -301,7 +301,7 @@ class RouteDialog(_Ends):
     """One route: its kind, the settings of that kind, and where its secret comes from."""
 
     DEFAULT_CSS = """
-    RouteDialog { width: 92; height: 31; }
+    RouteDialog { width: 92; height: 32; }
     RouteDialog .rt-row { height: 1; }
     RouteDialog .rt-row Label { width: 40; }
     RouteDialog InputLine { width: 1fr; }
@@ -325,6 +325,9 @@ class RouteDialog(_Ends):
         self.interactive = CheckBoxes([_("~I~nteractive Odoo shell: Instances > Odoo shell may open one through this "
                                          "route (it can change the database)")])
         self.interactive.value = 1 if data.get("interactive") else 0
+        self.writes = CheckBoxes([_("~C~hanges: OQL may change records through this route, each change previewed "
+                                    "and confirmed")])
+        self.writes.value = 1 if data.get("writes") else 0
         credential = data.get("credential") or {}
         provider = CredentialProvider(credential.get("provider", DEFAULT_PROVIDER[kind].value))
         self.provider = RadioButtons(list(PROVIDER_LABELS), columns=3)
@@ -349,6 +352,7 @@ class RouteDialog(_Ends):
         for key, label in FIELDS.items():
             yield self._row(key, label, self.lines[key])
         yield self.insecure
+        yield self.writes
         yield self.interactive
         yield self.system_note
         yield Label(_("Credential ~p~rovider"), link=self.provider)
@@ -380,6 +384,7 @@ class RouteDialog(_Ends):
             self.rows[key].display = key in shown
         http = kind is RouteKind.JSON2
         self.insecure.display = http
+        self.writes.display = http
         self.interactive.display = not http
         self.provider.display = http
         self.system_note.display = not http
@@ -407,6 +412,8 @@ class RouteDialog(_Ends):
                 data[key] = int(value) if key == "port" and value.isdigit() else value
         if kind is RouteKind.JSON2 and self.insecure.value & 1:
             data["insecure_http"] = True
+        if kind is RouteKind.JSON2 and self.writes.value & 1:
+            data["writes"] = True  # OQL's changes (docs/architecture/oql.md, 6.1)
         if kind is not RouteKind.JSON2 and self.interactive.value & 1:
             data["interactive"] = True
         provider = self.provider_value()

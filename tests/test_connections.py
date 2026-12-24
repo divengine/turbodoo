@@ -363,3 +363,18 @@ def test_the_route_dialog_writes_interactive_only_for_a_shell_route_whose_box_is
     http = RouteDialog({"name": "api", "kind": "json2", "url": "https://erp.example.com"}, "acme", set())
     http.interactive.value = 1  # hidden for an HTTP route, and never written for one
     assert "interactive" not in http.data()
+
+
+def test_the_route_dialog_keeps_writes_on_a_json2_route_only():
+    from turbodoo.tui.connections import RouteDialog
+
+    http = RouteDialog({"name": "api", "kind": "json2", "url": "https://erp.example.com", "writes": True}, "acme",
+                       set())
+    assert http.writes.value == 1 and http.data()["writes"] is True  # editing the route keeps it
+    route, problems = http.route()
+    assert problems == [] and route.writes
+    http.writes.value = 0
+    assert "writes" not in http.data()
+    shell = RouteDialog({"name": "box", "kind": "docker_exec", "container": "acme-odoo-1"}, "acme", set())
+    shell.writes.value = 1  # hidden for a shell route, and never written for one
+    assert "writes" not in shell.data()

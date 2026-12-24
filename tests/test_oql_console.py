@@ -98,10 +98,14 @@ async def test_the_console_runs_a_query_into_its_table(tmp_path, odoo, monkeypat
         assert contract_problems(app) == []  # TurboFrame's interaction contract, with the console and its table
         table.sort_by(table.columns_def[0].name, descending=True)  # a click on the title: the server sorts
         await wait_for(pilot, lambda: table.columns_def[0].text(table.records[0]) == "Dirk", what="sorted")
-        table.focus()
+        console.editor.focus()
+        await pilot.press("tab")  # from the editor to the results
+        await wait_for(pilot, lambda: app.focused is table, what="the table focused")
         await pilot.press("r", "l")  # typed over the table: a filter on the server
         await wait_for(pilot, lambda: len(table.records) == 1, what="the filter")
         assert table.columns_def[0].text(table.records[0]) == "Carla"
+        await pilot.press("shift+tab")
+        await wait_for(pilot, lambda: app.focused is console.editor, what="back in the editor")
         assert table.filter_line is not None and "Carla" not in str(table.filter_line.render())
         # the history: Up on an empty editor
         console.editor.load_text("")

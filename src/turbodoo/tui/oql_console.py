@@ -38,7 +38,7 @@ from turboframe.ui.windows import _TVWindow
 
 from turbodoo.core.oql import X2MANY, Column, OqlError, Plan, cell, parse, statement_at
 from turbodoo.core.problems import Problem
-from turbodoo.i18n import _
+from turbodoo.i18n import _, ngettext
 from turbodoo.services.oql import Applied, Journal, Preview, Rows, undo_text, utcnow
 from turbodoo.tui.connections import PickList
 from turbodoo.tui.dialogs import Dialog, FileDialog, MessageBox, information
@@ -184,6 +184,12 @@ class ResultTable(_Filter, RecordTable):
     def filter_text(self, text: str) -> None:
         self._typing = text
 
+    def reload(self, query: Query | None = None) -> None:
+        window = next((a for a in self.ancestors if isinstance(a, OqlConsoleWindow)), None)
+        if window is not None:
+            window.table_says = True  # a sort or a filter asked for: the status line is the table's again
+        super().reload(query)
+
     def apply_filter(self) -> None:
         if self._filter_timer is not None:
             self._filter_timer.stop()
@@ -196,6 +202,13 @@ class ResultTable(_Filter, RecordTable):
         return len(self.records), self.total
 
     def on_key(self, event: events.Key) -> None:
+        if event.key == "shift+tab":
+            window = next((a for a in self.ancestors if isinstance(a, OqlConsoleWindow)), None)
+            if window is not None:
+                event.stop()
+                event.prevent_default()
+                window.editor.focus()
+                return
         if self.source.filterable:
             self.filter_key(event)
 
@@ -221,6 +234,12 @@ class ConsoleEditor(CodeEditor):
         self._at = None
 
     async def _on_key(self, event: events.Key) -> None:
+        window = next((a for a in self.ancestors if isinstance(a, OqlConsoleWindow)), None)
+        if event.key == "tab" and window is not None and window.table is not None and not self.completing:
+            event.stop()
+            event.prevent_default()
+            window.table.focus()  # to the results (Shift+Tab there comes back)
+            return
         if event.key in ("up", "down") and self.statements_run and not self.completing:
             browsing = self._at is not None and self.text == self.statements_run[self._at]
             if not self.text.strip() or browsing:
@@ -262,6 +281,7 @@ class OqlConsoleWindow(_TVWindow):
         self.table: ResultTable | None = None
         self.source: OqlSource | None = None
         self.plan: Plan | None = None          # the last statement run (Copy as Python)
+        self.table_says = False                # the status line is the table's (not a message's)
         super().__init__(_("OQL console: {name}").format(name=instance), number=number)
 
     @property
@@ -290,7 +310,10 @@ class OqlConsoleWindow(_TVWindow):
         self.app._oql_forget_stale(self)
 
     # -- results
-    def say(self, text: str) -> None:
+    def say(self, text: str, *, table: bool = False) -> None:
+        """The status line. A message (a refusal, a change made) stays until the next statement: pages the table
+        loads later do not write over it."""
+        self.table_says = table
         self.status.update(Text(text))
 
     def target(self, where) -> str:
@@ -312,19 +335,21 @@ class OqlConsoleWindow(_TVWindow):
                     (_("Calls ~d~etails"), CM_CALLS)]
         self.table = ResultTable(source, actions)
         self.results.mount(Filtered(self.table) if source.filterable else self.table)
-        self.say(_("{target} · reading...").format(target=self.target(source.session.where())))
+        self.say(_("{target} · reading...").format(target=self.target(source.session.where())), table=True)
 
     def on_record_table_loaded(self, message: RecordTable.Loaded) -> None:
         source = self.source
-        if source is None or message.table is not self.table:
+        if source is None or message.table is not self.table or not self.table_says:
             return
         if source.problem is not None:
-            self.say(f"{source.problem.code.value}: {source.problem.message}")
+            self.say(f"{source.problem.code.value}: {source.problem.message}", table=True)
             return
-        what = _("{loaded} of {total} rows").format(loaded=message.loaded, total=source.total) \
-            if source.plan.kind == "records" else _("{loaded} rows").format(loaded=message.loaded)
-        self.say(_("{what} · {seconds:.2f} s · {calls} calls (Alt+F10: details)\n{target}").format(
-            target=self.target(source.where), what=what, seconds=source.elapsed, calls=len(source.calls)))
+        what = ngettext("{loaded} of {total} row", "{loaded} of {total} rows", source.total).format(
+            loaded=message.loaded, total=source.total) if source.plan.kind == "records" else \
+            ngettext("{loaded} row", "{loaded} rows", message.loaded).format(loaded=message.loaded)
+        calls = ngettext("{calls} call", "{calls} calls", len(source.calls)).format(calls=len(source.calls))
+        self.say(_("{what} · {seconds:.2f} s · {calls} (Alt+F10: details)\n{target}").format(
+            target=self.target(source.where), what=what, seconds=source.elapsed, calls=calls), table=True)
 
     def on_record_table_action(self, message: RecordTable.Action) -> None:
         message.stop()
@@ -347,12 +372,16 @@ def preview_text(preview: Preview) -> str:
         lines.append(_("Domain: {domain}").format(domain=json.dumps(plan.domain, default=str)))
     lines.append("")
     if plan.kind == "insert":
-        lines.append(_("{count} records to create in {model}:").format(count=preview.count, model=plan.model))
+        lines.append(ngettext("{count} record to create in {model}:", "{count} records to create in {model}:",
+                              preview.count).format(count=preview.count, model=plan.model))
         for row in plan.rows[:SHOWN]:
             lines.append("  " + ", ".join(f"{k} = {json.dumps(v, default=str)}" for k, v in row.items()))
     else:
-        lines.append(_("{count} records of {model} will change:" if plan.kind == "update" else
-                       "{count} records of {model} will be deleted:").format(count=preview.count, model=plan.model))
+        text = ngettext("{count} record of {model} will change:", "{count} records of {model} will change:",
+                        preview.count) if plan.kind == "update" else \
+            ngettext("{count} record of {model} will be deleted:", "{count} records of {model} will be deleted:",
+                     preview.count)
+        lines.append(text.format(count=preview.count, model=plan.model))
         for record in preview.records[:SHOWN]:
             line = f"  {record.get('id')}  {record.get('display_name') or ''}"
             if plan.kind == "update":
@@ -663,8 +692,11 @@ class OqlConsoleMixin:
 
     def _oql_applied(self, console: OqlConsoleWindow, applied: Applied) -> None:
         plan = applied.preview.plan
-        done = {"update": _("{count} records of {model} updated"), "delete": _("{count} records of {model} deleted"),
-                "insert": _("{count} records of {model} created")}[plan.kind]
+        count = len(applied.ids)
+        done = {"update": ngettext("{count} record of {model} updated", "{count} records of {model} updated", count),
+                "delete": ngettext("{count} record of {model} deleted", "{count} records of {model} deleted", count),
+                "insert": ngettext("{count} record of {model} created", "{count} records of {model} created",
+                                   count)}[plan.kind]
         undo = _("Undo: Instances > OQL journal") if plan.kind != "delete" else _("a DELETE cannot be undone")
         console.plan = plan
         console.say(done.format(count=len(applied.ids), model=plan.model) + f" · {undo}\n"
