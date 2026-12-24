@@ -115,6 +115,8 @@ from turbodoo.tui.lsp import (
 from turbodoo.tui.git import GIT_COMMANDS, DiffWindow, GitLogWindow, GitMixin, _GitWindow
 from turbodoo.tui.models import CM_MODELS, CM_MODELS_SOURCE, ModelsMixin, ModelsWindow
 from turbodoo.tui.oql import OqlEditorMixin
+from turbodoo.tui.oql_console import (CM_OQL_CONSOLE, CM_OQL_JOURNAL, OQL_COMMANDS, OqlConsoleMixin,
+                                     OqlConsoleWindow)
 from turbodoo.tui.outline import REDO_AFTER, OutlineWindow
 from turbodoo.tui.rad import CM_ADD_FIELDS, CM_ADD_MODEL, RadMixin
 from turbodoo.tui.rad_web import CM_ADD_COMPONENT, CM_ADD_CONTROLLER, RadWebMixin
@@ -179,9 +181,9 @@ class WelcomeWindow(Window):
                          id="welcome-keys", markup=False)
 
 
-class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, OqlEditorMixin, LspMixin, DebugMixin,
-                  ScaffoldMixin, RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin, InstancesMixin,
-                  OdooShellMixin, ShellAssistMixin, EditorMixin, SearchMixin, DesktopApp):
+class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, OqlConsoleMixin, OqlEditorMixin, LspMixin,
+                  DebugMixin, ScaffoldMixin, RadMixin, RadWebMixin, ModelsMixin, WorkspaceMixin, ConnectionsMixin,
+                  InstancesMixin, OdooShellMixin, ShellAssistMixin, EditorMixin, SearchMixin, DesktopApp):
     TITLE = "Turbodoo"
     # DesktopApp (TurboFrame) gives the desktop's CSS, Alt+1..9, the themes' start-up from the preferences
     # (colors_store: turbodoo.tui.colors.ColorsMixin), the bars, busy, run_dialog and the processes' lifecycle
@@ -240,6 +242,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, OqlEdi
         self._workspace_init(workspace, python is not None and python != PythonSetup())
         self._connections_init()
         self._oql_init()
+        self._oql_console_init()
 
     # ------------------------------------------------------------ the shell
     def init_menu_bar(self) -> Menu:
@@ -308,6 +311,8 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, OqlEdi
                     MenuItem(_("~M~anage connections..."), CM_CONNECTIONS),
                     Separator(),
                     MenuItem(_("~I~nspect instance..."), CM_INSPECT),
+                    MenuItem(_("~O~QL console..."), CM_OQL_CONSOLE),
+                    MenuItem(_("OQL ~j~ournal..."), CM_OQL_JOURNAL),
                     *([MenuItem(_("Odoo ~s~hell..."), CM_INSTANCE_SHELL)] if self.console_offered() else [])),
             SubMenu(_("~W~indow"),
                     MenuItem(_("~E~xplorer"), CM_EXPLORER, "Ctrl+B"),
@@ -378,7 +383,7 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, OqlEdi
             status.set_hint(self.debug_hint() or active.HINT)
         elif isinstance(active, (_GitWindow, DiffWindow)):
             status.set_hint(active.hint())  # what GIT_FEATURES offers, not the class's whole list
-        elif isinstance(active, (ModelsWindow, InstanceWindow)):
+        elif isinstance(active, (ModelsWindow, InstanceWindow, OqlConsoleWindow)):
             status.set_hint(type(active).HINT)
         elif isinstance(active, WelcomeWindow):
             status.set_hint(WelcomeWindow.HINT)
@@ -777,6 +782,10 @@ class TurbodooApp(ColorsMixin, ExplorerMixin, FindInFilesMixin, GitMixin, OqlEdi
             await self.git_command(command)
         elif command in LSP_COMMANDS:
             await self.lsp_command(command, info)
+        elif command in OQL_COMMANDS:
+            await self.oql_command(command, info)
+        elif command == CM_RUN and self.oql_runs(window):
+            await self.oql_run(window)  # Run > Run on OQL: a console, or a .oql window (docs/architecture/oql.md)
         elif command in DEBUG_COMMANDS:
             await self.debug_command(command, info)
         elif command in SHELL_COMMANDS:

@@ -295,6 +295,18 @@ def test_old_entries_are_pruned(tmp_path):
     assert [p.name for p in journal.entries()] == ["20261220T000000-bbbbbb-delete.json"]
 
 
+def test_undo_is_a_private_file_beside_the_journal_and_is_pruned_with_it(tmp_path):
+    journal = Journal(tmp_path / "j")
+    old = journal.undo_file({"time": "2026-11-01 00:00:00"}, "UPDATE a SET b = 1 WHERE id IN (1);\n")
+    new = journal.undo_file({"time": "2026-12-20 10:11:12"}, "x")
+    assert new.name == "undo-20261220T101112.oql" and old.read_text() == "UPDATE a SET b = 1 WHERE id IN (1);\n"
+    if sys.platform != "win32":
+        assert new.stat().st_mode & 0o777 == 0o600
+    assert journal.entries() == []  # Undo's files are not entries
+    journal.prune(NOW)
+    assert not old.exists() and new.exists()
+
+
 def test_the_state_folder_is_outside_the_workspace():
     assert state_folder({"XDG_STATE_HOME": "/s"}, "linux") == Path("/s/turbodoo")
     assert state_folder({"LOCALAPPDATA": "C:/Users/u/AppData/Local"}, "win32") == \
