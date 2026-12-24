@@ -184,6 +184,12 @@ class ResultTable(_Filter, RecordTable):
     def filter_text(self, text: str) -> None:
         self._typing = text
 
+    def reload(self, query: Query | None = None) -> None:
+        window = next((a for a in self.ancestors if isinstance(a, OqlConsoleWindow)), None)
+        if window is not None:
+            window.table_says = True  # a sort or a filter asked for: the status line is the table's again
+        super().reload(query)
+
     def apply_filter(self) -> None:
         if self._filter_timer is not None:
             self._filter_timer.stop()
@@ -275,6 +281,7 @@ class OqlConsoleWindow(_TVWindow):
         self.table: ResultTable | None = None
         self.source: OqlSource | None = None
         self.plan: Plan | None = None          # the last statement run (Copy as Python)
+        self.table_says = False                # the status line is the table's (not a message's)
         super().__init__(_("OQL console: {name}").format(name=instance), number=number)
 
     @property
@@ -303,7 +310,10 @@ class OqlConsoleWindow(_TVWindow):
         self.app._oql_forget_stale(self)
 
     # -- results
-    def say(self, text: str) -> None:
+    def say(self, text: str, *, table: bool = False) -> None:
+        """The status line. A message (a refusal, a change made) stays until the next statement: pages the table
+        loads later do not write over it."""
+        self.table_says = table
         self.status.update(Text(text))
 
     def target(self, where) -> str:
@@ -325,21 +335,21 @@ class OqlConsoleWindow(_TVWindow):
                     (_("Calls ~d~etails"), CM_CALLS)]
         self.table = ResultTable(source, actions)
         self.results.mount(Filtered(self.table) if source.filterable else self.table)
-        self.say(_("{target} · reading...").format(target=self.target(source.session.where())))
+        self.say(_("{target} · reading...").format(target=self.target(source.session.where())), table=True)
 
     def on_record_table_loaded(self, message: RecordTable.Loaded) -> None:
         source = self.source
-        if source is None or message.table is not self.table:
+        if source is None or message.table is not self.table or not self.table_says:
             return
         if source.problem is not None:
-            self.say(f"{source.problem.code.value}: {source.problem.message}")
+            self.say(f"{source.problem.code.value}: {source.problem.message}", table=True)
             return
         what = ngettext("{loaded} of {total} row", "{loaded} of {total} rows", source.total).format(
             loaded=message.loaded, total=source.total) if source.plan.kind == "records" else \
             ngettext("{loaded} row", "{loaded} rows", message.loaded).format(loaded=message.loaded)
         calls = ngettext("{calls} call", "{calls} calls", len(source.calls)).format(calls=len(source.calls))
         self.say(_("{what} · {seconds:.2f} s · {calls} (Alt+F10: details)\n{target}").format(
-            target=self.target(source.where), what=what, seconds=source.elapsed, calls=calls))
+            target=self.target(source.where), what=what, seconds=source.elapsed, calls=calls), table=True)
 
     def on_record_table_action(self, message: RecordTable.Action) -> None:
         message.stop()
