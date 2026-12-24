@@ -389,6 +389,7 @@ class ChangeDialog(Dialog):
         self.preview = preview
         self.typed = InputLine(max_len=8) if kind == "delete" else None
         self.typed_count: int | None = None
+        self.cancel_selected = False
         self.text = preview_text(preview)
         self.styles.height = min(30, self.text.count("\n") + (12 if kind == "delete" else 10))
 
@@ -405,7 +406,13 @@ class ChangeDialog(Dialog):
 
     def on_mount(self) -> None:
         super().on_mount()
-        self.call_later(lambda: self.query_one("#cancel", Button).tv_select_self())  # Enter presses Cancel
+        self.call_after_refresh(self._select_cancel)
+
+    def _select_cancel(self) -> None:
+        """Enter presses Cancel (Turbo Vision's current view, not only Textual's focus)."""
+        for button in self.query("#cancel").results(Button):
+            button.tv_select_self()
+        self.cancel_selected = True
 
     def valid(self, command: Command) -> bool:
         if command != Command.YES:
@@ -714,7 +721,7 @@ class OqlConsoleMixin:
         if directive_instance(text) is None:
             text = f"-- turbodoo: instance={console.instance}\n{text}"
         try:
-            target.write_text(text + "\n", encoding="utf-8")
+            target.write_text(text + "\n", encoding="utf-8", newline="\n")
         except OSError as exc:
             await self.run_dialog(information(_("Save as .oql"), str(exc)))
             return

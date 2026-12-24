@@ -120,7 +120,8 @@ async def test_a_change_is_confirmed_on_its_own_and_cancel_is_the_default(tmp_pa
         console = await started(pilot, app, path)
         statement = "UPDATE res.partner SET email = 'x@new.example' WHERE country_id.code = 'SR'"
         await run(pilot, console, statement)
-        await wait_for(pilot, lambda: isinstance(dialog(app), ChangeDialog), what="the confirmation")
+        await wait_for(pilot, lambda: isinstance(dialog(app), ChangeDialog) and dialog(app).cancel_selected,
+                       what="the confirmation")
         await wait_for(pilot, lambda: app.focused is not None and app.focused.id == "cancel", what="Cancel focused")
         text = str(dialog(app).query_one(".dlg-text").render())
         assert "2 records of res.partner will change" in text and "anna@old.example -> x@new.example" in text
@@ -130,7 +131,8 @@ async def test_a_change_is_confirmed_on_its_own_and_cancel_is_the_default(tmp_pa
         assert not [r for r in odoo.requests if r["path"].endswith("/write")]
 
         await run(pilot, console, statement)
-        await wait_for(pilot, lambda: isinstance(dialog(app), ChangeDialog), what="the confirmation again")
+        await wait_for(pilot, lambda: isinstance(dialog(app), ChangeDialog) and dialog(app).cancel_selected,
+                       what="the confirmation again")
         await pilot.click("#apply")
         await wait_for(pilot, lambda: "2 records of res.partner updated" in str(console.status.render()),
                        what="updated")
@@ -159,7 +161,8 @@ async def test_a_delete_asks_for_the_number_of_records(tmp_path, odoo, monkeypat
     async with app.run_test(size=SIZE) as pilot:
         console = await started(pilot, app, path)
         await run(pilot, console, "DELETE FROM res.partner WHERE active = FALSE OR email IS NULL")
-        await wait_for(pilot, lambda: isinstance(dialog(app), ChangeDialog), what="the confirmation")
+        await wait_for(pilot, lambda: isinstance(dialog(app), ChangeDialog) and dialog(app).cancel_selected,
+                       what="the confirmation")
         box = dialog(app)
         assert "cannot be undone" in str(box.query_one(".dlg-text").render())
         await pilot.click("#apply")  # without the count: refused
