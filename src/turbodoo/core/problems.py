@@ -27,7 +27,7 @@ class ErrorCode(enum.Enum):
     NO_ROUTE = "no_route"                              # no configured route of the instance can run it
     NOT_TRUSTED = "not_trusted"                        # the route runs a program; the workspace is not trusted
     IDENTITY_MISMATCH = "identity_mismatch"            # two routes of one instance disagree on what it is
-    READ_ONLY = "read_only"                            # a mutating operation; none is allowed yet
+    READ_ONLY = "read_only"                            # a change on a route or a resource that allows none
     NETWORK = "network"                                # no answer, TLS failure, timeout, program not started
     UNEXPECTED_RESPONSE = "unexpected_response"        # an answer Turbodoo cannot interpret
 

@@ -23,8 +23,10 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
+from typing import Generic, TypeVar
 
-from turbodoo.core.capabilities import PRIMARY, CapabilityReport, Evidence, EvidenceKind, Finding, State
+from turbodoo.core.capabilities import (PRIMARY, CapabilityReport, Evidence, EvidenceKind, Finding,
+                                        ServerIdentity, State)
 from turbodoo.core.instances import (SHELL_ROUTES, CredentialProvider, InstanceDef, RouteDef, RouteKind,
                                      credential_plan)
 from turbodoo.core.problems import ErrorCode, Outcome, Problem
@@ -155,6 +157,18 @@ class Listing:
         return {"instance": self.instance, "route": self.route, "user_id": self.user_id,
                 "support": self.gate.support.value if self.gate.support else None, "verified": self.gate.verified,
                 **self.page.to_dict()}
+
+
+T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class Ran(Generic[T]):
+    """What one operation answered, the gate it passed, and who the route says it is."""
+
+    value: T
+    gate: Gate
+    identity: ServerIdentity | None
 
 
 class Inspector:
@@ -318,8 +332,13 @@ class Inspector:
         return outcome.value if outcome.ok else Info(instance, scope, (), outcome.problems[0])
 
     # ------------------------------------------------------------ metadata
-    async def _list(self, name: str, spec: OperationSpec, route: str | None,
-                    call: Callable[[Adapter, Target], Awaitable[Page]]) -> Outcome[Listing]:
+    async def run(self, name: str, spec: OperationSpec, route: str | None,
+                  call: Callable[[Adapter, Target], Awaitable[T]], *, confirmed: bool = False) -> Outcome[Ran[T]]:
+        """One operation through the gate of its route: connect first when the route has not identified the server,
+        record what the answer shows (a refusal on that route only; an attempted permission as supported).
+
+        A change (``Decision.CONFIRM``) runs only with ``confirmed``: the user accepted its preview
+        (docs/architecture/oql.md, 6.2). Without it nothing is sent."""
         instance = self.instance(name)
         if not instance.ok:
             return Outcome.failure(*instance.problems)
@@ -333,6 +352,10 @@ class Inspector:
             gate = session.require(spec, gate.route)
         if gate.decision is Decision.REFUSE:
             return Outcome.failure(gate.problem)
+        if gate.decision is Decision.CONFIRM and not confirmed:
+            return Outcome.failure(Problem(ErrorCode.READ_ONLY, f"{spec.name} changes records: it runs only after "
+                                           "its preview is confirmed", instance=name, route=gate.route,
+                                           operation=spec.name))
         rs = session.route(gate.route)
         adapter = self.adapters.get(rs.route.kind)
         if adapter is None:
@@ -342,7 +365,7 @@ class Inspector:
         if not target.ok:
             return Outcome.failure(*target.problems)
         try:
-            page = await call(adapter, target.value)
+            value = await call(adapter, target.value)
         except RouteError as error:
             problem = self._refused(session, rs.route, error)
             if (problem.code is ErrorCode.ACCESS_DENIED and spec.permission is not None
@@ -352,12 +375,20 @@ class Inspector:
                     error.evidence, detail=self.secrets.redact(error.evidence.detail),
                     ref=self.secrets.redact(error.evidence.ref)),)))
             return Outcome.failure(replace(problem, operation=spec.name))
-        if spec.permission is not None and gate.decision is Decision.ATTEMPT:
+        if spec.permission is not None and gate.decision in (Decision.ATTEMPT, Decision.CONFIRM):
             rs.record_permission(spec.permission, Finding(State.SUPPORTED, (Evidence(
                 EvidenceKind.PROBED, f"{spec.permission.method} on {spec.permission.model} answered",
                 spec.name, now()),)))
-        identity = rs.identity
-        return Outcome.success(Listing(name, gate.route, page, gate, identity.user_id if identity else None))
+        return Outcome.success(Ran(value, gate, rs.identity))
+
+    async def _list(self, name: str, spec: OperationSpec, route: str | None,
+                    call: Callable[[Adapter, Target], Awaitable[Page]]) -> Outcome[Listing]:
+        ran = await self.run(name, spec, route, call)
+        if not ran.ok:
+            return Outcome.failure(*ran.problems)
+        identity = ran.value.identity
+        return Outcome.success(Listing(name, ran.value.gate.route, ran.value.value, ran.value.gate,
+                                       identity.user_id if identity else None))
 
     async def models(self, name: str, route: str | None = None, offset: int = 0, limit: int = 100) -> Outcome[Listing]:
         offset, limit = bounded(offset, limit)

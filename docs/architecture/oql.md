@@ -242,8 +242,9 @@ The console and `.oql` windows work in web mode as in the terminal. The confirma
 
 One pull request each. A step starts when the one before is merged.
 
-0. **This design.**
-1. **The language**: `core.oql`, the functions and the compilation into calls, with unit tests only.
+0. **This design.** Done (#66).
+1. **The language**: `core.oql`, the functions and the compilation into calls, with unit tests only. Done
+   (#68).
 2. **Calls and changes**: JSON-2 reads and writes, the gate (`writes`, `CONFIRM`), previews, the journal and Undo,
    tested against FakeOdoo. targets-and-capabilities.md is updated here.
 3. **`.oql` in the editor**: colours, errors, completion, Run > Run.

@@ -47,6 +47,7 @@ class Decision(enum.Enum):
     ALLOW = "allow"      # everything needed is known to be supported
     ATTEMPT = "attempt"  # read-only, permission not established: the call is the probe
     REFUSE = "refuse"    # see the problem
+    CONFIRM = "confirm"  # a change: runs only with the confirmation the user gave to its preview (oql.md, 6.2)
 
 
 class Resource(enum.Enum):
@@ -122,7 +123,7 @@ class SourceSession:
             return Gate(Decision.REFUSE, Problem(code, message, source=self.source.name, operation=spec.name, **where))
 
         if spec.mutating:
-            return refuse(ErrorCode.READ_ONLY, "Turbodoo makes no changes yet: every operation is read-only")
+            return refuse(ErrorCode.READ_ONLY, "a source root is never changed by an operation")
         if spec.on is not Resource.SOURCE:
             return refuse(ErrorCode.UNSUPPORTED, f"{spec.name} works on an Odoo instance, not on a source root")
         for capability in spec.requires:
@@ -203,12 +204,16 @@ class RouteSession:
                               f"{self.route.name}", capability=capability.value, evidence=finding.evidence)
         if spec.permission is not None:
             finding = self.report.permission(spec.permission)
+            if spec.mutating and finding.state in (State.UNKNOWN, State.SUPPORTED):
+                return Gate(Decision.CONFIRM, route=self.route.name, support=level, verified=verified)
             if finding.state is State.UNKNOWN:
                 return Gate(Decision.ATTEMPT, route=self.route.name, support=level, verified=verified)
             if finding.state is not State.SUPPORTED:
                 return refuse(_REFUSAL[finding.state], f"{spec.permission.method} on {spec.permission.model} is "
                               f"{finding.state.value} for the user of route {self.route.name}",
                               model=spec.permission.model, method=spec.permission.method, evidence=finding.evidence)
+        if spec.mutating:  # never ALLOW or ATTEMPT: a change always waits for its confirmation
+            return Gate(Decision.CONFIRM, route=self.route.name, support=level, verified=verified)
         return Gate(Decision.ALLOW, route=self.route.name, support=level, verified=verified)
 
 
@@ -254,8 +259,6 @@ class InstanceSession:
             return Gate(Decision.REFUSE, Problem(code, message, instance=self.instance.name, operation=spec.name,
                                                  **where), where.get("route"))
 
-        if spec.mutating:
-            return refuse(ErrorCode.READ_ONLY, "Turbodoo makes no changes yet: every operation is read-only")
         if spec.on is not Resource.INSTANCE:
             return refuse(ErrorCode.UNSUPPORTED, f"{spec.name} works on a source root, not on an Odoo instance")
         if route is not None:
@@ -275,6 +278,15 @@ class InstanceSession:
         if chosen.route.kind in EXECUTING_ROUTES and not self.trusted:
             return refuse(ErrorCode.NOT_TRUSTED, f"route {chosen.route.name} runs a program named by the workspace "
                           "settings: trust this workspace first", route=chosen.route.name)
+        if spec.mutating:  # docs/architecture/oql.md, 6.1 and 6.2
+            finding = chosen.report.capability(Capability.RECORDS_WRITE)
+            if chosen.route.kind is not RouteKind.JSON2 or finding.state is not State.SUPPORTED:
+                return refuse(ErrorCode.READ_ONLY, f"route {chosen.route.name} makes no changes: only a JSON-2 route "
+                              "whose settings say \"writes\": true may change records", route=chosen.route.name,
+                              capability=Capability.RECORDS_WRITE.value, evidence=finding.evidence)
+            if not self.trusted:
+                return refuse(ErrorCode.NOT_TRUSTED, f"route {chosen.route.name} allows changes in the workspace "
+                              "settings: trust this workspace first", route=chosen.route.name)
         if not spec.probe:
             problem = self.mismatch()
             if problem is not None:

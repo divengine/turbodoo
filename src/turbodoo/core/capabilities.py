@@ -65,7 +65,7 @@ class Capability(enum.Enum):
     API_JSON2 = "api.json2"              # /json/2/ accepts this route's credential (#6)
     API_LEGACY_RPC = "api.legacy_rpc"    # /xmlrpc/2 or /jsonrpc accepts it (18, later)
     ODOO_SHELL = "odoo.shell"            # an Odoo shell opens on the instance's database (#12)
-    RECORDS_WRITE = "records.write"      # any change to data: unsupported by policy for now
+    RECORDS_WRITE = "records.write"      # any change to data: a JSON-2 route with "writes": true (oql.md, 6)
 
 
 # The capability that says a route works at all.
@@ -164,7 +164,12 @@ class CapabilityReport:
         return data
 
 
-READ_ONLY = Finding(State.UNSUPPORTED, (Evidence(EvidenceKind.POLICY, "Turbodoo is read-only for now"),))
+READ_ONLY = Finding(State.UNSUPPORTED, (Evidence(
+    EvidenceKind.POLICY, "changes are off for this route: only a JSON-2 route whose settings say \"writes\": true "
+    "may change records, each change confirmed"),))
+WRITES_ALLOWED = Finding(State.SUPPORTED, (Evidence(
+    EvidenceKind.CONFIGURED, "the route's settings say \"writes\": true: each change is confirmed after a "
+    "preview (docs/architecture/oql.md, 6)"),))
 
 
 def source_baseline(source: SourceRoot, *, generation: int = 0) -> CapabilityReport:
@@ -180,7 +185,8 @@ def route_baseline(instance: InstanceDef, route: RouteDef, version: OdooVersion 
     """
     primary = PRIMARY[route.kind]
     caps: dict[Capability, Finding] = {Capability.SERVER_VERSION: NOT_ESTABLISHED, primary: NOT_ESTABLISHED,
-                                       Capability.RECORDS_WRITE: READ_ONLY}
+                                       Capability.RECORDS_WRITE: WRITES_ALLOWED
+                                       if route.kind is RouteKind.JSON2 and route.writes else READ_ONLY}
     if route.kind is RouteKind.JSON2 and version is not None:
         if version.major < 19:
             caps[primary] = Finding(State.UNSUPPORTED, (

@@ -192,3 +192,15 @@ def test_a_secret_slot_is_never_shared_across_endpoints_databases_or_accounts():
     other_account = ok({"database": "acme", "routes": [api(credential={"provider": "os_store", "account": "bot"})]})
     slots = {secret_slot(i.routes[0], i.database) for i in (base, other_host, other_db, other_account)}
     assert len(slots) == 4
+
+
+def test_writes_is_an_explicit_true_on_json2_routes_only():
+    from turbodoo.core.instances import dump_route
+    api = {"name": "api", "kind": "json2", "url": "https://erp.example.com"}
+    route = ok({"routes": [{**api, "writes": True}]}).routes[0]
+    assert route.writes and dump_route(route)["writes"] is True
+    plain = ok({"routes": [api]}).routes[0]
+    assert not plain.writes and "writes" not in dump_route(plain)
+    assert any("writes is true or false" in m for m in messages({"routes": [{**api, "writes": "yes"}]}))
+    shell = {"name": "sh", "kind": "odoo_shell", "odoo_bin": "odoo-bin", "writes": True}
+    assert any("unknown settings for a odoo_shell route: writes" in m for m in messages({"routes": [shell]}))

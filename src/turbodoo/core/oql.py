@@ -27,7 +27,7 @@ from turbodoo.core.livemodels import LiveField
 
 __all__ = ["AGGREGATES", "FUNCTIONS", "GRANULARITIES", "MAX_CHANGE", "Call", "Column", "Compare", "Context",
            "Delete", "Function", "Insert", "Item", "Join", "Logic", "Name", "Not", "OqlError", "OrderTerm", "Plan",
-           "Select", "Token", "Update", "compile_statement", "parse", "statement_at", "tokenize"]
+           "Select", "Token", "Update", "cell", "compile_statement", "literal", "parse", "statement_at", "tokenize"]
 
 MAX_CHANGE = 1000  # records in one UPDATE, DELETE or INSERT (section 6.3)
 AGGREGATES = ("count", "sum", "avg", "min", "max")
@@ -118,7 +118,7 @@ class Function:
     pos: int
 
     def __str__(self) -> str:
-        return f"{self.name}({', '.join(_shown(a) for a in self.args)})"
+        return f"{self.name}({', '.join(literal(a) for a in self.args)})"
 
 
 Value = Union[str, int, float, bool, None, tuple, Function]
@@ -668,7 +668,8 @@ def _resolve(value: Value, context: Context, seen: list) -> Value:
     return value
 
 
-def _shown(value: object) -> str:
+def literal(value: object) -> str:
+    """A value as OQL writes it: what Undo's statements and the preview show."""
     if isinstance(value, str):
         return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
     if value is None:
@@ -676,7 +677,7 @@ def _shown(value: object) -> str:
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
     if isinstance(value, tuple):
-        return "(" + ", ".join(_shown(v) for v in value) + ")"
+        return "(" + ", ".join(literal(v) for v in value) + ")"
     return str(value)
 
 
@@ -783,6 +784,32 @@ class Plan:
         if self.kind == "insert":
             return Call(self.model, "create", {"vals_list": [dict(row) for row in self.rows]})
         raise ValueError("a SELECT changes nothing")
+
+
+def _shown_value(value: object) -> object:
+    """A relational value as a person reads it: a name for a many2one, names for an x2many."""
+    if isinstance(value, dict):
+        return value.get("display_name", value.get("id"))
+    if isinstance(value, list) and len(value) == 2 and isinstance(value[0], int) and isinstance(value[1], str):
+        return value[1]  # formatted_read_group's many2one: [id, name]
+    if isinstance(value, list):
+        return [_shown_value(v) for v in value]
+    return value
+
+
+def cell(plan: Plan, row: Mapping[str, object], column: Column) -> object:
+    """One cell of a result row: ``records`` rows are nested along the column's path, ``groups`` rows are flat."""
+    if plan.kind == "records" and column.path:
+        value: object = row
+        for part in column.path.split("."):
+            if isinstance(value, list):  # an x2many on the way: its records' values
+                value = [v.get(part) if isinstance(v, dict) else None for v in value]
+            elif isinstance(value, dict):
+                value = value.get(part)
+            else:
+                return None
+        return _shown_value(value)
+    return _shown_value(row.get(column.key))
 
 
 # ------------------------------------------------------------------ checking and compiling
