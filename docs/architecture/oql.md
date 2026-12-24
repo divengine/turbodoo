@@ -89,7 +89,7 @@ Checked in the sources of Odoo 19.0 and 20.0:
 
 The console reads pages: the table asks for 200 rows at a time (`offset`, `limit`) inside the window that the
 statement's own `LIMIT` and `OFFSET` give. Sorting a column in the table changes `order`. The table's filter adds
-`display_name ilike` to the domain.
+an `ilike` on its text columns (char, text, html, selection and many2one), any of which may hold the text.
 
 ## 5. Functions
 
@@ -256,7 +256,7 @@ One pull request each. A step starts when the one before is merged.
    and paths, and the window's instance (its first line, the one chosen, or the only one). Done (#71).
 4. **The OQL console** on `RecordTable`, with Run > Run (Ctrl+F9) in a `.oql` window, which needs the console to
    show its results; the confirmation dialog, Instances > OQL journal with Undo, and the table's actions
-   (`turbodoo.tui.oql_console`). TurboFrame v0.7.0 is already pinned (#67).
+   (`turbodoo.tui.oql_console`). TurboFrame v0.7.0 is already pinned (#67). Done (#72).
 5. **Documentation and release**: a wiki page with pictures, the settings, the keys, the release notes, and the
    divengine.org page.
 

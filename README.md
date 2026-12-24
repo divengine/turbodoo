@@ -29,6 +29,12 @@ The manual is the [wiki](https://github.com/divengine/turbodoo/wiki).
   (Run > Odoo shell) or on an instance through a shell route you allowed (Instances > Odoo shell, also through
   docker or ssh). Every key is the shell's until Ctrl+]; then Ctrl+Space picks a model or field, walking its
   relations, and writes its name at the prompt. ([Odoo Shell](https://github.com/divengine/turbodoo/wiki/Odoo-Shell))
+- **OQL**: SQL-like queries over an instance's models through its JSON-2 API, under the API user's rights:
+  `SELECT name, country_id.code FROM res.partner WHERE ...`, JOINs along relations, GROUP BY with counts and
+  sums. `.oql` files get colours, problems and completion of models and fields; Instances > OQL console shows
+  the results in a table that pages, sorts and filters. UPDATE, INSERT and DELETE run only on routes you allowed,
+  each after a preview of the records it touches, with a journal and Undo.
+  ([OQL](https://github.com/divengine/turbodoo/wiki/OQL))
 - **Odoo RAD**: File > New Odoo module writes an Odoo 19 or 20 module after previewing every file; Add
   model and Add fields change an existing module only after showing the diff, and only if the files are
   still as previewed. ([New Odoo Module](https://github.com/divengine/turbodoo/wiki/New-Odoo-Module),
@@ -46,7 +52,7 @@ The manual is the [wiki](https://github.com/divengine/turbodoo/wiki).
   ([Frontend Files](https://github.com/divengine/turbodoo/wiki/Frontend-Files))
 - **Workspaces and instances**: non-secret settings in `.turbodoo/settings.json`; named Odoo instances
   reached through the JSON-2 API, an `odoo-bin shell`, docker or ssh, each route with its own credential,
-  never written to a file; read-only inspection of a running Odoo.
+  never written to a file; inspection of a running Odoo.
   ([Workspaces](https://github.com/divengine/turbodoo/wiki/Workspaces),
   [Connections and Instances](https://github.com/divengine/turbodoo/wiki/Connections-and-Instances))
 - **Live models**: in Window > Odoo models, Ctrl+E reads the models of an instance with a JSON-2 route
