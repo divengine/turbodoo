@@ -1,6 +1,6 @@
 # Records: inspecting, finding and editing one record
 
-Status: **proposed**. This is step 0 of section 13: what Odoo's JSON-2 API really offers for this work, checked on
+Status: **accepted**, with the decisions of section 15. This is step 0 of section 13: what Odoo's JSON-2 API really offers for this work, checked on
 Odoo Community 19 and 20 (section 4), and the design that follows from it. It implements nothing.
 
 ## 1. Purpose
@@ -369,13 +369,13 @@ One pull request each. A step starts when the one before is merged and accepted.
 
 The full suites run in CI. Locally, only what a step changes, one job at a time.
 
-## 15. Open decisions
+## 15. Decisions taken
 
-| | Question | Proposal |
-|---|---|---|
-| Company context | read with all of the key user's companies (JSON-2's default), or only the user's current company? | the current company, as the browser does by default, with a switch in the window |
-| Non-stored fields | read them in the first load, or on demand? | on demand (section 7) |
-| `onchange` without write rights | offer a "what would change" preview to users who cannot save? | no: Odoo refuses it anyway (4.2) |
-| Undo of a save | write the old values back as a new confirmed change, as OQL's Undo does? | yes, worded as a value restore, not an undo |
-| odoo-terminal's `expr.py` | adapt it (MIT notice kept), or write Turbodoo's own? | adapt it in step 4, strict by default |
-| Keys on Odoo 20 | when a key is refused and the server is 20, say why? | yes: the `authentication` error on 20 adds "a key with the RPC scope is needed" |
+| | Decision |
+|---|---|
+| Company context | the user's current company by default, as the browser does, with a switch in the window to read in all of the key user's companies |
+| Non-stored fields | read on demand, not in the first load (section 7) |
+| `onchange` without write rights | not offered: Odoo refuses it anyway (4.2) |
+| Undo of a save | the old values written back as a new confirmed change, as OQL's Undo does, worded as a value restore, not an undo |
+| odoo-terminal's `expr.py` | adapted in step 4, with its MIT notice, strict by default |
+| Keys on Odoo 20 | when a key is refused and the server is 20, the `authentication` error adds "a key with the RPC scope is needed" |
